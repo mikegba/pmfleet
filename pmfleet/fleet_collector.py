@@ -30,7 +30,7 @@ from .attribution_engine import (
     correlate_directional_tcp_topology,
 )
 from .culprit_store import CulpritStore, default_culprit_db_path
-from .edge_bridge import EdgeNodeCircuitBreaker, fetch_edge_pmhost_safe
+from .edge_bridge import EdgeNodeCircuitBreaker, fetch_edge_pmhost_safe, push_upstream_envelope_safe
 from .registry import FleetRegistry, HostInventoryRecord
 from .sketches import CohortBitmapIndex, TDigest, classify_distribution_shape, popcnt_64
 
@@ -325,7 +325,13 @@ class FleetTelemetryCollector:
                 self._sync_posture_bitmaps(rec)
             return ok, msg
 
-    def start_sampler(self, interval_sec: float = 1.0) -> None:
+    def start_sampler(
+        self,
+        interval_sec: float = 1.0,
+        *,
+        upstream_url: Optional[str] = None,
+        hmac_secret: Optional[str] = None,
+    ) -> None:
         if self._sampler_thread is not None and self._sampler_thread.is_alive():
             return
         self._stop_event.clear()
@@ -336,6 +342,8 @@ class FleetTelemetryCollector:
                 try:
                     self._record_fleet_tick()
                     self.poll_local_pmhost_edge()
+                    if upstream_url:
+                        self.push_to_upstream_coordinator(upstream_url, secret=hmac_secret)
                 except Exception:
                     pass
                 next_t += interval_sec
@@ -424,6 +432,55 @@ class FleetTelemetryCollector:
                 self._sync_posture_bitmaps(rec)
             rec.last_sample_ts = now
         return True
+
+    def push_to_upstream_coordinator(
+        self,
+        upstream_url: str,
+        *,
+        secret: Optional[str] = None,
+        host_id: str = "win-sql-use1-az1-01",
+    ) -> bool:
+        """Relay-to-Global Forwarding (--role=relay -> --role=global): pushes signed heartbeat + posture envelope."""
+        now = time.time()
+        breaker_key = f"upstream:{upstream_url}"
+        if not self.edge_circuit_breaker.allow_request(breaker_key, now):
+            return False
+        rec = self.get_host_snapshot(host_id)
+        if rec is None:
+            return False
+        envelope: Dict[str, object] = {
+            "host_id": rec.host_id,
+            "machine_id": rec.machine_id,
+            "hostname": rec.hostname,
+            "os_kind": rec.os_kind,
+            "boot_id": rec.boot_id,
+            "metrics": rec.latest_metrics,
+            "slis": rec.latest_slis,
+            "provenance": rec.latest_provenance,
+            "psi_native": rec.psi_native,
+            "posture": {
+                "lenses": {
+                    "software": rec.lens2_software,
+                    "patch": rec.lens3_patch,
+                    "config": rec.lens4_config,
+                    "security": rec.lens5_security,
+                    "observability": rec.lens6_observability,
+                },
+                "software": {"days_to_eos": rec.days_to_eos},
+                "patch": {
+                    "reboot_pending": rec.pending_reboot,
+                    "kev_cves": list(rec.kev_cves),
+                    "patch_latency_days": rec.patch_latency_days,
+                },
+                "security": {"failed_controls": list(rec.failed_controls)},
+            },
+        }
+        ok, _err = push_upstream_envelope_safe(upstream_url, envelope, secret=secret, timeout_sec=0.8)
+        if ok:
+            self.edge_circuit_breaker.record_success(breaker_key)
+            return True
+        self.edge_circuit_breaker.record_failure(breaker_key, now)
+        return False
 
     def _record_fleet_tick(self, prime_step: Optional[int] = None) -> None:
         with self._lock:
@@ -1406,15 +1463,35 @@ class FleetTelemetryCollector:
             },
         ]
 
-    def build_posture_review_report(self, *, rbac_authorized: bool = False) -> Dict[str, object]:
+    def build_posture_review_report(
+        self,
+        *,
+        os_filter: str = "all",
+        role_filter: str = "all",
+        az_filter: str = "all",
+        posture_filter: str = "all",
+        rbac_authorized: bool = False,
+    ) -> Dict[str, object]:
         """F-BL-POSTURE-3 (Slide 40): Weekly Engineering, Lifecycle & Security Posture Review Report
         across all 5 panels (P1 Software Currency Cliff, P2 Patch/KEV/Essential Eight Latency,
         P3 Hazardous Config Leaderboard, P4 Security & Blast-Radius Containment, P5 Observability Matrix)
         plus F-BL-POSTURE-4 Cross-Layer VMware/Kubernetes Joins.
         """
         with self._lock:
-            hosts = [h.clone() for h in self.registry.hosts.values()]
-            acct = self.registry.evaluate_cohort_accounting(now=time.time())
+            filters = {
+                "os": os_filter,
+                "role": role_filter,
+                "az": az_filter,
+                "posture": posture_filter,
+            }
+            mask = self.bitmap_index.query_bitmap(filters)
+            matched_ids = self.bitmap_index.bitmap_to_hosts(mask)
+            hosts = [
+                self.registry.hosts[hid].clone()
+                for hid in matched_ids
+                if hid in self.registry.hosts
+            ]
+            acct = self.registry.evaluate_cohort_accounting(matched_ids, now=time.time())
 
         # Panel P1: Software Currency Cliff by OS/Kernel Line
         p1_by_line: Dict[str, Dict[str, object]] = {}

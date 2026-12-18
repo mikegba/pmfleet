@@ -68,6 +68,16 @@ class EdgeNodeCircuitBreaker:
         return False
 
 
+def _is_blocked_ssrf_host(hostname: str) -> bool:
+    """Block cloud metadata and link-local addresses (169.254.0.0/16, fe80::/10, metadata.google.internal)."""
+    h = (hostname or "").strip().lower().strip("[]")
+    if not h:
+        return True
+    if h.startswith("169.254.") or h.startswith("fe80:") or h in ("metadata.google.internal", "0.0.0.0"):
+        return True
+    return False
+
+
 def fetch_edge_pmhost_safe(
     registered_base_url: str,
     window_sec: int = 60,
@@ -75,7 +85,7 @@ def fetch_edge_pmhost_safe(
 ) -> Tuple[Optional[Dict[str, object]], Optional[str]]:
     """SSRF-safe edge read: connects only to a pre-registered pmhost endpoint and fixed `/api/stats` path."""
     parsed = urlparse(registered_base_url)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or _is_blocked_ssrf_host(parsed.hostname):
         return None, "invalid_registered_url"
     port = parsed.port or (443 if parsed.scheme == "https" else 8765)
     path = f"/api/stats?window={int(window_sec)}"
@@ -91,3 +101,39 @@ def fetch_edge_pmhost_safe(
         return json.loads(body.decode("utf-8")), None
     except Exception as exc:
         return None, str(exc)
+
+
+def push_upstream_envelope_safe(
+    upstream_base_url: str,
+    payload: Dict[str, object],
+    *,
+    secret: Optional[str] = None,
+    timeout_sec: float = 1.5,
+) -> Tuple[bool, Optional[str]]:
+    """SSRF-safe relay-to-global push: posts signed JSON envelope to fixed `/api/fleet/ingest` endpoint."""
+    parsed = urlparse(upstream_base_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or _is_blocked_ssrf_host(parsed.hostname):
+        return False, "invalid_upstream_url"
+    port = parsed.port or (443 if parsed.scheme == "https" else 8775)
+    raw_bytes = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Host": f"{parsed.hostname}:{port}",
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Length": str(len(raw_bytes)),
+    }
+    if secret:
+        sig, ts = sign_fleet_payload(raw_bytes, secret)
+        headers["X-PMFleet-Signature"] = sig
+        headers["X-PMFleet-Timestamp"] = str(ts)
+    try:
+        conn_cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+        conn = conn_cls(parsed.hostname, port, timeout=timeout_sec)
+        conn.request("POST", "/api/fleet/ingest", body=raw_bytes, headers=headers)
+        resp = conn.getresponse()
+        resp.read(64 * 1024)
+        conn.close()
+        if resp.status != 200:
+            return False, f"http_{resp.status}"
+        return True, None
+    except Exception as exc:
+        return False, str(exc)

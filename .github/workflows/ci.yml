@@ -1,0 +1,98 @@
+name: pmfleet Tri-OS CI (Grafana Linter, Unit Tests & Playwright 4K Cockpit Verification)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright
+        run: |
+          python -m pip install --upgrade pip playwright
+          python -m playwright install chromium
+
+      - name: Run Grafana Dashboard-as-Code Linter & Rules Generator
+        run: |
+          python grafana/generate_fleet_dashboard.py
+          python grafana/fleet_slo_rules.py
+
+      - name: Generated Grafana dashboards and rules match committed files
+        run: git diff --exit-code -- grafana/
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run 4K Playwright E2E Validation Suite (/, /slo, /posture)
+        run: python tests/validate_fleet_ui.py
+
+  verify-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright
+        run: |
+          python -m pip install --upgrade pip playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Run Grafana Dashboard-as-Code Linter & Rules Generator
+        run: |
+          python grafana/generate_fleet_dashboard.py
+          python grafana/fleet_slo_rules.py
+
+      - name: Generated Grafana dashboards and rules match committed files
+        run: git diff --exit-code -- grafana/
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run unit tests under non-UTF-8 C locale
+        env:
+          LANG: C
+          LC_ALL: C
+          PYTHONUTF8: "0"
+          PYTHONCOERCECLOCALE: "0"
+        run: python -m unittest discover -s tests -p "test_*.py"
+
+      - name: Run 4K Playwright E2E Validation Suite (/, /slo, /posture)
+        run: python tests/validate_fleet_ui.py
+
+  verify-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Grafana Dashboard-as-Code Linter & Rules Generator
+        run: |
+          python grafana/generate_fleet_dashboard.py
+          python grafana/fleet_slo_rules.py
+
+      - name: Generated Grafana dashboards and rules match committed files
+        run: git diff --exit-code -- grafana/
+
+      - name: Run unit + native macOS Mach/sysctl collector tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v

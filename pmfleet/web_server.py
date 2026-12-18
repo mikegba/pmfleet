@@ -219,8 +219,18 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                 }
                 self._safe_write(200, "application/json; charset=utf-8", json.dumps(out).encode("utf-8"))
             elif clean_path == "/api/fleet/posture":
+                os_f = qs.get("os", ["all"])[0]
+                role_f = qs.get("role", ["all"])[0]
+                az_f = qs.get("az", ["all"])[0]
+                posture_f = qs.get("posture", ["all"])[0]
                 rbac_ok = self._is_rbac_authorized(qs)
-                report = coll.build_posture_review_report(rbac_authorized=rbac_ok)
+                report = coll.build_posture_review_report(
+                    os_filter=os_f,
+                    role_filter=role_f,
+                    az_filter=az_f,
+                    posture_filter=posture_f,
+                    rbac_authorized=rbac_ok,
+                )
                 self._safe_write(200, "application/json; charset=utf-8", json.dumps(report).encode("utf-8"))
             elif clean_path in ("/posture", "/posture.html"):
                 html_bytes = _UI_POSTURE_PATH.read_bytes()
@@ -350,17 +360,28 @@ def main() -> None:
         default=os.environ.get("PMFLEET_RBAC_TOKEN"),
         help="Optional RBAC token required to view host-level KEV CVE & security control details (F-BL-POSTURE-5)",
     )
+    parser.add_argument(
+        "--upstream-url",
+        default=os.environ.get("PMFLEET_UPSTREAM_URL"),
+        help="Optional upstream global coordinator URL when running with --role=relay",
+    )
     args = parser.parse_args()
 
-    _COLLECTOR.start_sampler(interval_sec=1.0)
+    _COLLECTOR.start_sampler(
+        interval_sec=1.0,
+        upstream_url=args.upstream_url if args.role == "relay" else None,
+        hmac_secret=args.hmac_secret,
+    )
     server = ResilientFleetHTTPServer((args.host, args.port), FleetRequestHandler)
     server.allowed_hosts = allowed_hosts(args.host, args.allow_host)
     server.hmac_secret = args.hmac_secret
     server.rbac_token = args.rbac_token
+    server.upstream_url = args.upstream_url
     server.collector = _COLLECTOR
-    print(f"[pmfleet] Dual-App Fleet Control Tower ({args.role} mode) running:")
+    print(f"[pmfleet] Three-Route Fleet Control Tower ({args.role} mode) running:")
     print(f"  -> App 1 (Fleet Pill & 3-Across Flyouts): http://{args.host}:{args.port}/")
     print(f"  -> App 2 (4K 16:9 9-Band Fleet SLO):      http://{args.host}:{args.port}/slo")
+    print(f"  -> App 3 (Weekly Six-Lens Posture):       http://{args.host}:{args.port}/posture")
     print(f"  -> Fleet Summary API:                     http://{args.host}:{args.port}/api/fleet/summary")
     print(f"  -> OpenMetrics Stream A:                  http://{args.host}:{args.port}/metrics")
     try:

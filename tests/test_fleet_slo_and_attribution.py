@@ -147,6 +147,19 @@ class TestFleetSloAndAttribution(unittest.TestCase):
             om_text = format_openmetrics_stream_a(snap_live)
             self.assertIn('pmfleet_exposure_hosts{lens="software_currency",state="end_of_life"} 1', om_text)
             self.assertIn('pmfleet_exposure_hosts{lens="patch_currency",state="critically_exposed"} 1', om_text)
+
+            # 7. Cohort-filtered build_posture_review_report & SSRF-guarded push_upstream_envelope_safe
+            rep_kev_only = coll.build_posture_review_report(posture_filter="kev", rbac_authorized=True)
+            self.assertEqual(rep_kev_only["panel_p5_observability_matrix"]["total_hosts"], 2)  # type: ignore[index]
+            from pmfleet.edge_bridge import push_upstream_envelope_safe
+
+            ok_push, err_push = push_upstream_envelope_safe("file:///etc/passwd", {"host_id": "h1"})
+            self.assertFalse(ok_push)
+            self.assertEqual(err_push, "invalid_upstream_url")
+            ok_meta, err_meta = push_upstream_envelope_safe("http://169.254.169.254/latest", {"host_id": "h1"})
+            self.assertFalse(ok_meta)
+            self.assertEqual(err_meta, "invalid_upstream_url")
+            self.assertFalse(coll.push_to_upstream_coordinator("http://169.254.169.254:8775"))
         finally:
             coll.close()
 
