@@ -68,6 +68,56 @@ class HostInventoryRecord:
     lens4_config: str = "Sound"            # Sound | Fragile | Hazardous
     lens5_security: str = "Hardened"       # Hardened | Baseline | Weak
     lens6_observability: str = "Diagnosable"  # Diagnosable | Partial | Blind
+    kev_cves: List[str] = field(default_factory=list)
+    failed_controls: List[str] = field(default_factory=list)
+    pending_reboot: bool = False
+
+    def clone(self) -> "HostInventoryRecord":
+        """Return an isolated copy of this host record for lock-free scenario evaluation."""
+        return HostInventoryRecord(
+            host_id=self.host_id,
+            hostname=self.hostname,
+            os_kind=self.os_kind,
+            machine_id=self.machine_id,
+            boot_id=self.boot_id,
+            role=self.role,
+            region=self.region,
+            az=self.az,
+            rack=self.rack,
+            hw_sku=self.hw_sku,
+            kernel_version=self.kernel_version,
+            edr_agent=self.edr_agent,
+            fltmgr_driver=self.fltmgr_driver,
+            pmhost_url=self.pmhost_url,
+            owner=self.owner,
+            maintenance_until=self.maintenance_until,
+            maintenance_reason=self.maintenance_reason,
+            last_sample_ts=self.last_sample_ts,
+            identity_mismatch=self.identity_mismatch,
+            consecutive_timeouts=self.consecutive_timeouts,
+            privilege_tier=self.privilege_tier,
+            tcp_telemetry_source=self.tcp_telemetry_source,
+            psi_native=self.psi_native,
+            bad_bitmap_64m=self.bad_bitmap_64m,
+            unknown_bitmap_64m=self.unknown_bitmap_64m,
+            good_minutes_24h=self.good_minutes_24h,
+            bad_minutes_24h=self.bad_minutes_24h,
+            unknown_minutes_24h=self.unknown_minutes_24h,
+            consecutive_bad_minutes=self.consecutive_bad_minutes,
+            latest_metrics=dict(self.latest_metrics),
+            latest_slis=dict(self.latest_slis),
+            latest_provenance=dict(self.latest_provenance),
+            last_gasp_snapshot=dict(self.last_gasp_snapshot) if self.last_gasp_snapshot else None,
+            lens1_impact=self.lens1_impact,
+            lens2_software=self.lens2_software,
+            lens3_patch=self.lens3_patch,
+            lens4_config=self.lens4_config,
+            lens5_security=self.lens5_security,
+            lens6_observability=self.lens6_observability,
+            kev_cves=list(self.kev_cves),
+            failed_controls=list(self.failed_controls),
+            pending_reboot=self.pending_reboot,
+        )
 
     def accounting_bucket(self, now: Optional[float] = None) -> str:
         """Deterministic 5-bucket Dark-Host Accounting (Contract F1/F2/F3/F8):
@@ -93,7 +143,12 @@ class HostInventoryRecord:
         any_bad = any(v is False for v in self.latest_slis.values())
         return "FRESH_BAD" if any_bad else "FRESH_GOOD"
 
-    def holistic_verdict(self, now: Optional[float] = None) -> Dict[str, str]:
+    def holistic_verdict(
+        self,
+        now: Optional[float] = None,
+        *,
+        require_duration: bool = False,
+    ) -> Dict[str, str]:
         """Compute Slide 24 5-tier Holistic Host Verdict (First matching rule wins, top to bottom)
         plus the 3 Adjustment Rules (Duration counts, Configuration amplifies, Blindness caps confidence).
         """
@@ -114,8 +169,17 @@ class HostInventoryRecord:
                 "confidence_cap": "High",
             }
 
-        # Rule 2 Adjustment: Hazardous configuration in same domain amplifies Degraded -> Impaired
+        # Rule 1 Adjustment: Duration counts (must persist >=5m when require_duration=True)
         effective_lens1 = self.lens1_impact
+        if (
+            require_duration
+            and effective_lens1 in ("Impaired", "Failing")
+            and self.consecutive_bad_minutes < 5
+            and self.bad_minutes_24h < 5
+        ):
+            effective_lens1 = "Degraded"
+
+        # Rule 2 Adjustment: Hazardous configuration in same domain amplifies Degraded -> Impaired
         if effective_lens1 == "Degraded" and self.lens4_config == "Hazardous":
             effective_lens1 = "Impaired"
 
@@ -136,7 +200,7 @@ class HostInventoryRecord:
                 "confidence_cap": "Low",
             }
         # 2. Unhealthy: Lens 1 Impaired or Failing
-        if effective_lens1 in ("Impaired", "Failing") or bucket == "FRESH_BAD":
+        if effective_lens1 in ("Impaired", "Failing") or (bucket == "FRESH_BAD" and not require_duration):
             return {
                 "verdict": "Unhealthy",
                 "bucket": bucket,

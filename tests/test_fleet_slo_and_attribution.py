@@ -62,6 +62,16 @@ class TestFleetSloAndAttribution(unittest.TestCase):
         v2 = h.holistic_verdict(now)
         self.assertEqual(v2["verdict"], "Unhealthy")
 
+        # Adjustment Rule 1: Duration counts when require_duration=True (<5 bad minutes downgrades Impaired -> Degraded/Watch)
+        h_dur = HostInventoryRecord("h-dur", "h-dur.internal", "linux", "m-dur", last_sample_ts=now - 2.0, psi_native=True)
+        h_dur.latest_metrics = {"cpu.busy_pct": 98.0}
+        h_dur.latest_slis = {"SLI-A4": False}
+        h_dur.lens1_impact = "Impaired"
+        h_dur.consecutive_bad_minutes = 2
+        self.assertEqual(h_dur.holistic_verdict(now, require_duration=True)["verdict"], "Watch")
+        h_dur.consecutive_bad_minutes = 5
+        self.assertEqual(h_dur.holistic_verdict(now, require_duration=True)["verdict"], "Unhealthy")
+
     def test_common_factor_cohort_attribution_and_scenarios(self) -> None:
         coll = FleetTelemetryCollector(history_len=30)
         try:

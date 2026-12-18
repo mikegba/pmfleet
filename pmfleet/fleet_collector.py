@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import math
+import sqlite3
 import threading
 import time
 from collections import deque
@@ -27,7 +28,8 @@ from .attribution_engine import (
     compute_sibling_robust_zscores,
     correlate_directional_tcp_topology,
 )
-from .culprit_store import CulpritStore
+from .culprit_store import CulpritStore, default_culprit_db_path
+from .edge_bridge import EdgeNodeCircuitBreaker, fetch_edge_pmhost_safe
 from .registry import FleetRegistry, HostInventoryRecord
 from .sketches import CohortBitmapIndex, TDigest, classify_distribution_shape, popcnt_64
 
@@ -131,10 +133,14 @@ class FleetTelemetryCollector:
 
     def __init__(self, history_len: int = 120, state_file: Optional[Path] = None) -> None:
         self.history_len = max(30, int(history_len))
-        self.state_file = state_file
+        self.state_file = state_file if state_file is not None else default_culprit_db_path()
         self.registry = FleetRegistry()
         self.bitmap_index = CohortBitmapIndex()
-        self.culprit_store = CulpritStore()
+        try:
+            self.culprit_store = CulpritStore(db_path=self.state_file)
+        except (OSError, sqlite3.Error):
+            self.culprit_store = CulpritStore(db_path=None)
+        self.edge_circuit_breaker = EdgeNodeCircuitBreaker(failure_threshold=2, cooldown_sec=30.0)
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._sampler_thread: Optional[threading.Thread] = None
@@ -202,10 +208,16 @@ class FleetTelemetryCollector:
                 # Set realistic Six-Lens Posture diversity on a few hosts (Section 7 Backlog preview)
                 if idx == 7:
                     rec.lens2_software = "End of life"
+                elif idx == 12:
+                    rec.lens3_patch = "Critically exposed"
+                    rec.kev_cves = ["CVE-2024-38063", "CVE-2024-21351"]
+                    rec.pending_reboot = True
                 elif idx == 14:
                     rec.lens3_patch = "Exposed"
+                    rec.pending_reboot = True
                 elif idx == 29:
                     rec.lens4_config = "Fragile"
+                    rec.failed_controls = ["CIS-4.2.1-firewall-profile", "CFG-DIRTY-RATIO-PCT"]
                 elif idx == 48:
                     # 1 host in planned maintenance window
                     rec.maintenance_until = now + 7200.0
@@ -234,6 +246,7 @@ class FleetTelemetryCollector:
             while not self._stop_event.is_set():
                 try:
                     self._record_fleet_tick()
+                    self.poll_local_pmhost_edge()
                 except Exception:
                     pass
                 next_t += interval_sec
@@ -249,6 +262,62 @@ class FleetTelemetryCollector:
             if threading.current_thread() is not self._sampler_thread:
                 self._sampler_thread.join(timeout=2.0)
         self.culprit_store.close()
+
+    def get_host_snapshot(self, host_id: str) -> Optional[HostInventoryRecord]:
+        """Return a thread-safe cloned HostInventoryRecord under _lock."""
+        with self._lock:
+            rec = self.registry.hosts.get(host_id)
+            return rec.clone() if rec is not None else None
+
+    def poll_local_pmhost_edge(
+        self,
+        base_url: str = "http://127.0.0.1:8765",
+        target_host_id: str = "sql-prod-use1-az1-01",
+    ) -> bool:
+        """Poll a live local pmhost edge server via EdgeNodeCircuitBreaker and fold its telemetry."""
+        now = time.time()
+        if not self.edge_circuit_breaker.allow_request(target_host_id, now=now):
+            return False
+        data, err = fetch_edge_pmhost_safe(base_url, window_sec=60, timeout_sec=0.5)
+        if not isinstance(data, dict) or err is not None:
+            self.edge_circuit_breaker.record_failure(target_host_id, now=now)
+            return False
+        self.edge_circuit_breaker.record_success(target_host_id)
+        cpu = data.get("cpu") if isinstance(data.get("cpu"), dict) else {}
+        mem = data.get("memory") if isinstance(data.get("memory"), dict) else {}
+        disk = data.get("disk") if isinstance(data.get("disk"), dict) else {}
+        net = data.get("network") if isinstance(data.get("network"), dict) else {}
+        psi = data.get("psi") if isinstance(data.get("psi"), dict) else {}
+        with self._lock:
+            rec = self.registry.hosts.get(target_host_id)
+            if rec is None:
+                return False
+            ncpu = max(1, int(data.get("ncpu") or 1)) if isinstance(data.get("ncpu"), (int, float)) else 1
+            load_arr = cpu.get("load")
+            load0 = float(load_arr[0] or 0.0) if isinstance(load_arr, list) and load_arr else 0.0
+            runq_ratio = round(load0 / ncpu, 2)
+            mem_full_arr = psi.get("memory.full")
+            mem_psi = float(mem_full_arr[0] or 0.0) if isinstance(mem_full_arr, list) and mem_full_arr else 0.0
+            r_await = float(disk.get("read_await_ms") or 0.0)
+            w_await = float(disk.get("write_await_ms") or 0.0)
+            rec.latest_metrics.update(
+                {
+                    "cpu.busy_pct": float(cpu.get("total_pct") or rec.latest_metrics.get("cpu.busy_pct") or 0.0),
+                    "cpu.runq_per_core": runq_ratio,
+                    "cpu.irq_max_pct": float(cpu.get("dpc_p99_pct") or cpu.get("dpc_pct") or 0.0),
+                    "mem.avail_pct": round(100.0 - float(mem.get("used_pct") or 50.0), 1),
+                    "psi.mem_full_pct": round(mem_psi, 2),
+                    "storage.await_ms": round(max(r_await, w_await), 2),
+                    "storage.util_pct": float(disk.get("active_pct") or 0.0),
+                }
+            )
+            if isinstance(net.get("retrans_pct"), (int, float)):
+                rec.latest_metrics["tcp.retrans_pct"] = float(net["retrans_pct"])
+            state_counts = net.get("state_counts")
+            if isinstance(state_counts, dict) and isinstance(state_counts.get("CLOSE-WAIT"), (int, float)):
+                rec.latest_metrics["socket.close_wait"] = float(state_counts["CLOSE-WAIT"])
+            rec.last_sample_ts = now
+        return True
 
     def _record_fleet_tick(self, prime_step: Optional[int] = None) -> None:
         with self._lock:
@@ -429,6 +498,7 @@ class FleetTelemetryCollector:
         search_regex: str = "",
         scenario: str = "live",
         window_sec: int = 300,
+        rbac_authorized: bool = False,
     ) -> Dict[str, object]:
         """Compute lock-free fleet snapshot with <100ms Roaring Bitmap cohort filtering."""
         t0 = time.perf_counter()
@@ -459,45 +529,7 @@ class FleetTelemetryCollector:
                 orig = self.registry.hosts.get(hid)
                 if orig is None:
                     continue
-                rec = HostInventoryRecord(
-                    host_id=orig.host_id,
-                    hostname=orig.hostname,
-                    os_kind=orig.os_kind,
-                    machine_id=orig.machine_id,
-                    boot_id=orig.boot_id,
-                    role=orig.role,
-                    region=orig.region,
-                    az=orig.az,
-                    rack=orig.rack,
-                    hw_sku=orig.hw_sku,
-                    kernel_version=orig.kernel_version,
-                    edr_agent=orig.edr_agent,
-                    fltmgr_driver=orig.fltmgr_driver,
-                    pmhost_url=orig.pmhost_url,
-                    owner=orig.owner,
-                    maintenance_until=orig.maintenance_until,
-                    maintenance_reason=orig.maintenance_reason,
-                    last_sample_ts=orig.last_sample_ts,
-                    privilege_tier=orig.privilege_tier,
-                    tcp_telemetry_source=orig.tcp_telemetry_source,
-                    psi_native=orig.psi_native,
-                    bad_bitmap_64m=orig.bad_bitmap_64m,
-                    unknown_bitmap_64m=orig.unknown_bitmap_64m,
-                    good_minutes_24h=orig.good_minutes_24h,
-                    bad_minutes_24h=orig.bad_minutes_24h,
-                    unknown_minutes_24h=orig.unknown_minutes_24h,
-                    consecutive_bad_minutes=orig.consecutive_bad_minutes,
-                    latest_metrics=dict(orig.latest_metrics),
-                    latest_slis=dict(orig.latest_slis),
-                    latest_provenance=dict(orig.latest_provenance),
-                    last_gasp_snapshot=dict(orig.last_gasp_snapshot) if orig.last_gasp_snapshot else None,
-                    lens1_impact=orig.lens1_impact,
-                    lens2_software=orig.lens2_software,
-                    lens3_patch=orig.lens3_patch,
-                    lens4_config=orig.lens4_config,
-                    lens5_security=orig.lens5_security,
-                    lens6_observability=orig.lens6_observability,
-                )
+                rec = orig.clone()
                 self._apply_scenario_to_host(rec, scenario, now, sim_envelopes)
                 cloned_hosts.append(rec)
 
@@ -588,7 +620,25 @@ class FleetTelemetryCollector:
             cohort_matrix = self._build_cohort_matrix(cloned_hosts, now)
 
             # Top-10 Worst Offenders Leaderboard (Band 1.4 & Band 9.1)
-            worst_hosts = self._build_worst_hosts_table(cloned_hosts, envelopes, now)
+            worst_hosts = self._build_worst_hosts_table(
+                cloned_hosts, envelopes, now, rbac_authorized=rbac_authorized
+            )
+
+            # Aggregate Six-Lens Exposure Summary (Always safe for wallboards — F-BL-POSTURE-5)
+            exposure_summary = {
+                "lens2_eol": sum(1 for h in cloned_hosts if h.lens2_software == "End of life"),
+                "lens2_lagging": sum(1 for h in cloned_hosts if h.lens2_software == "Lagging"),
+                "lens3_kev_critical": sum(1 for h in cloned_hosts if h.lens3_patch == "Critically exposed"),
+                "lens3_exposed": sum(1 for h in cloned_hosts if h.lens3_patch == "Exposed"),
+                "lens3_pending_reboot": sum(1 for h in cloned_hosts if h.pending_reboot),
+                "lens4_hazardous": sum(1 for h in cloned_hosts if h.lens4_config == "Hazardous"),
+                "lens4_fragile": sum(1 for h in cloned_hosts if h.lens4_config == "Fragile"),
+                "lens5_weak": sum(1 for h in cloned_hosts if h.lens5_security == "Weak"),
+                "lens6_blind_or_partial": sum(
+                    1 for h in cloned_hosts if h.lens6_observability in ("Blind", "Partial") or not h.psi_native
+                ),
+                "rbac_authorized": rbac_authorized,
+            }
 
             # Fleet SLI Table (F-SLI-A1..A7 & F-SLI-B1..B4)
             fleet_slis = self._evaluate_fleet_slis(cloned_hosts, accounting, attribution, now)
@@ -614,6 +664,7 @@ class FleetTelemetryCollector:
                 },
                 "facet_counts": self._compute_facet_counts(now, scenario),
                 "accounting": accounting,
+                "exposure_summary": exposure_summary,
                 "slo_summary": {
                     "host_minute_yield_pct": fleet_slis["yield_pct"],
                     "cohort_good_minutes_pct": fleet_slis["cohort_good_pct"],
@@ -784,21 +835,7 @@ class FleetTelemetryCollector:
             "az": {},
         }
         for orig in self.registry.hosts.values():
-            rec = HostInventoryRecord(
-                host_id=orig.host_id,
-                hostname=orig.hostname,
-                os_kind=orig.os_kind,
-                machine_id=orig.machine_id,
-                role=orig.role,
-                region=orig.region,
-                az=orig.az,
-                rack=orig.rack,
-                fltmgr_driver=orig.fltmgr_driver,
-                maintenance_until=orig.maintenance_until,
-                last_sample_ts=orig.last_sample_ts,
-                latest_metrics=dict(orig.latest_metrics),
-                latest_slis=dict(orig.latest_slis),
-            )
+            rec = orig.clone()
             self._apply_scenario_to_host(rec, scenario, now, [])
             b = rec.accounting_bucket(now)
             is_bad = 1 if b in ("FRESH_BAD", "DARK", "DARK_OVERRUN", "STALE") else 0
@@ -861,6 +898,8 @@ class FleetTelemetryCollector:
         hosts: Sequence[HostInventoryRecord],
         envelopes: Sequence[Dict[str, object]],
         now: float,
+        *,
+        rbac_authorized: bool = False,
     ) -> List[Dict[str, object]]:
         env_by_host = {str(e.get("host_id")): e for e in envelopes}
         rows: List[Dict[str, object]] = []
@@ -959,6 +998,17 @@ class FleetTelemetryCollector:
                     "disk_await_ms": await_ms,
                     "retrans_pct": retrans_pct,
                     "close_wait": m.get("socket.close_wait"),
+                    "kev_cves": (
+                        list(h.kev_cves)
+                        if rbac_authorized
+                        else (["REDACTED (RBAC required)"] if h.kev_cves else [])
+                    ),
+                    "failed_controls": (
+                        list(h.failed_controls)
+                        if rbac_authorized
+                        else (["REDACTED (RBAC required)"] if h.failed_controls else [])
+                    ),
+                    "rbac_redacted": (not rbac_authorized) and bool(h.kev_cves or h.failed_controls),
                     "score": round(score, 2),
                     "deep_link_url": (
                         f"http://127.0.0.1:8765/slo?host={h.hostname}"

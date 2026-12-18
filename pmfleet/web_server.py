@@ -18,8 +18,10 @@ Security Boundaries:
 from __future__ import annotations
 
 import argparse
+import hmac
 import html
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, Optional
@@ -69,11 +71,24 @@ def sanitize_edge_string(val: object, max_len: int = 128) -> str:
     return html.escape(s, quote=True)
 
 
+def verify_rbac_token(provided: Optional[str], expected: Optional[str]) -> bool:
+    """Verify RBAC bearer/header token in constant time (F-BL-POSTURE-5)."""
+    if not expected:
+        return False
+    prov = (provided or "").strip()
+    if prov.lower().startswith("bearer "):
+        prov = prov[7:].strip()
+    if not prov:
+        return False
+    return hmac.compare_digest(prov.encode("utf-8"), expected.strip().encode("utf-8"))
+
+
 class ResilientFleetHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
     allowed_hosts: Optional[FrozenSet[str]] = None
     hmac_secret: Optional[str] = None
+    rbac_token: Optional[str] = None
     collector: FleetTelemetryCollector = _COLLECTOR
 
 
@@ -112,6 +127,13 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
             names = allowed_hosts(str(self.server.server_address[0]))
         return host_header_name(host) in names
 
+    def _is_rbac_authorized(self, qs: Dict[str, list[str]]) -> bool:
+        if qs.get("wallboard", ["0"])[0] in ("1", "true", "yes"):
+            return False
+        expected = getattr(self.server, "rbac_token", None) or os.environ.get("PMFLEET_RBAC_TOKEN")
+        hdr = self.headers.get("X-PMFleet-RBAC-Token") or self.headers.get("Authorization")
+        return verify_rbac_token(hdr, expected)
+
     def do_GET(self) -> None:
         if not self._host_allowed():
             self._safe_write(
@@ -138,6 +160,7 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                     win_sec = int(qs.get("window", ["300"])[0])
                 except (ValueError, IndexError):
                     win_sec = 300
+                rbac_ok = self._is_rbac_authorized(qs)
                 snap = coll.view_fleet_snapshot(
                     os_filter=os_f,
                     role_filter=role_f,
@@ -146,14 +169,15 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                     search_regex=search_q,
                     scenario=scenario,
                     window_sec=win_sec,
+                    rbac_authorized=rbac_ok,
                 )
                 payload = json.dumps(snap).encode("utf-8")
                 self._safe_write(200, "application/json; charset=utf-8", payload)
             elif clean_path.startswith("/api/fleet/host/") and clean_path.endswith("/live"):
-                # SSRF-guarded on-demand edge pull: resolves host_id strictly from internal registry
+                # SSRF-guarded on-demand edge pull: resolves host_id strictly via thread-safe snapshot
                 parts = clean_path.strip("/").split("/")
                 host_id = parts[3] if len(parts) >= 5 else ""
-                rec = coll.registry.hosts.get(host_id)
+                rec = coll.get_host_snapshot(host_id)
                 if rec is None:
                     self._safe_write(
                         404,
@@ -161,6 +185,7 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                         json.dumps({"error": "unknown_host_id", "host_id": sanitize_edge_string(host_id)}).encode("utf-8"),
                     )
                     return
+                rbac_ok = self._is_rbac_authorized(qs)
                 live_data, err = fetch_edge_pmhost_safe(rec.pmhost_url, window_sec=60, timeout_sec=0.8)
                 out = {
                     "host_id": rec.host_id,
@@ -171,6 +196,17 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                     "rack": rec.rack,
                     "bucket": rec.accounting_bucket(),
                     "holistic_verdict": rec.holistic_verdict(),
+                    "kev_cves": (
+                        list(rec.kev_cves)
+                        if rbac_ok
+                        else (["REDACTED (RBAC required)"] if rec.kev_cves else [])
+                    ),
+                    "failed_controls": (
+                        list(rec.failed_controls)
+                        if rbac_ok
+                        else (["REDACTED (RBAC required)"] if rec.failed_controls else [])
+                    ),
+                    "rbac_redacted": (not rbac_ok) and bool(rec.kev_cves or rec.failed_controls),
                     "latest_metrics": rec.latest_metrics,
                     "latest_slis": rec.latest_slis,
                     "culprit_envelope": coll.culprit_store.get_host_envelope(rec.host_id),
@@ -292,12 +328,18 @@ def main() -> None:
         help="Additional Host header name allowed by the DNS-rebinding guard",
     )
     parser.add_argument("--hmac-secret", default=None, help="Optional HMAC-SHA256 secret for edge ingest")
+    parser.add_argument(
+        "--rbac-token",
+        default=os.environ.get("PMFLEET_RBAC_TOKEN"),
+        help="Optional RBAC token required to view host-level KEV CVE & security control details (F-BL-POSTURE-5)",
+    )
     args = parser.parse_args()
 
     _COLLECTOR.start_sampler(interval_sec=1.0)
     server = ResilientFleetHTTPServer((args.host, args.port), FleetRequestHandler)
     server.allowed_hosts = allowed_hosts(args.host, args.allow_host)
     server.hmac_secret = args.hmac_secret
+    server.rbac_token = args.rbac_token
     server.collector = _COLLECTOR
     print(f"[pmfleet] Dual-App Fleet Control Tower ({args.role} mode) running:")
     print(f"  -> App 1 (Fleet Pill & 3-Across Flyouts): http://{args.host}:{args.port}/")

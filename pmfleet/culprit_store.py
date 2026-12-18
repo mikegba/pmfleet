@@ -12,8 +12,22 @@ import sqlite3
 import threading
 import time
 from collections import OrderedDict
+import os
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional
+
+
+def default_culprit_db_path() -> Path:
+    """Return the default persistent SQLite WAL path for Plane B culprit envelopes."""
+    env_override = os.environ.get("PMFLEET_CULPRIT_DB_PATH", "").strip()
+    if env_override:
+        return Path(env_override)
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~\\AppData\\Local")
+        return Path(base) / "pmfleet" / "culprits.sqlite3"
+    state_home = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return Path(state_home) / "pmfleet" / "culprits.sqlite3"
 
 
 class CulpritStore:
