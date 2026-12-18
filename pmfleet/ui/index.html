@@ -387,7 +387,7 @@
         <div class="px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900/90">
           <div>
             <div class="text-sm font-bold text-slate-100">${cfg.title}</div>
-            <div class="text-[11px] font-mono text-slate-400">3-Across Widescreen Diagnostic Canvas: (1) Percentile Ribbon • (2) Cohort Blast Matrix • (3) Worst-K Hosts &amp; 1-Click host_stats Drill-Down</div>
+            <div class="text-[11px] font-mono text-slate-400">3-Across Widescreen Diagnostic Canvas: (1) Percentile Ribbon • (2) Cohort Blast Matrix • (3) Worst-K Hosts &amp; 1-Click pmhost Drill-Down</div>
           </div>
           <span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">ACTIVE MODULE: ${activeModule.toUpperCase()}</span>
         </div>
@@ -422,7 +422,7 @@
           </div>
 
           <div class="space-y-1.5">
-            <div class="font-bold text-slate-200">Top Offending Hosts (1-Click Drill-Down to host_stats)</div>
+            <div class="font-bold text-slate-200">Top Offending Hosts (1-Click Drill-Down to pmhost)</div>
             <div class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
               ${(d.worst_hosts || []).slice(0, 6).map(h => `
                 <div class="p-2 rounded-lg glass-panel border border-slate-800 flex items-center justify-between gap-2 font-mono">
@@ -432,7 +432,7 @@
                     <div class="text-[10px] text-amber-300 truncate">Culprit: ${h.culprit_process}</div>
                   </div>
                   <a href="${h.deep_link_url}" target="_blank" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold shrink-0 hover:bg-emerald-500/25">
-                    ↗ host_stats
+                    ↗ pmhost
                   </a>
                 </div>
               `).join("")}

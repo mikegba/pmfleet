@@ -4,7 +4,7 @@ Enforces:
 1. Strict 24-column grid geometry (`sum(w) == 24` per band)
 2. Questions-First panel titles (every panel title ends with `?` or states the operational question, never a raw metric name)
 3. Fixed y-axis bounds (`min` and `max` explicitly set on all time-series panels)
-4. Fleet Anti-Deception Contracts F1–F10 (zero `or vector(0)` on health/stall/error panels; `N_expected` denominator; `host_stats` drill-down `dataLinks`)
+4. Fleet Anti-Deception Contracts F1–F10 (zero `or vector(0)` on health/stall/error panels; `N_expected` denominator; `pmhost` drill-down `dataLinks`)
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def _ts_panel(
                 "max": y_max,
                 "links": [
                     {
-                        "title": "Drill Down to Single-Host host_stats (/slo)",
+                        "title": "Drill Down to Single-Host pmhost (/slo)",
                         "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=" + focus_band,
                         "targetBlank": True,
                     }
@@ -316,7 +316,7 @@ def lint_fleet_dashboard(dash: Dict[str, object]) -> List[str]:
         # Rule 3: 1-Click drill-down dataLinks check (Contract F10)
         links = defaults.get("links") or []
         if not links or "8765/slo" not in str(links[0].get("url", "")):
-            violations.append(f"Panel {pid} missing 1-click drill-down link to host_stats")
+            violations.append(f"Panel {pid} missing 1-click drill-down link to pmhost")
 
         # Rule 4: Zero-Fill Prohibition (Contract F1)
         for t in p.get("targets", []):  # type: ignore[union-attr]

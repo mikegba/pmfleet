@@ -1,7 +1,7 @@
 """End-to-End Playwright & Grafana Linter Validation Suite for pmfleet:
 1. Grafana Dashboard-as-Code CI Linter (`grafana/generate_fleet_dashboard.py`)
 2. App 1 ('/'): 4K 16:9 Fleet Control Tower Pill Bar, 3-Across Diagnostic Flyouts, & Common-Factor Slicer
-3. App 2 ('/slo'): 4K 16:9 9-Band Questions-First Fleet SLO Cockpit, Percentile Ribbons, & Inline 50% host_stats Drawer
+3. App 2 ('/slo'): 4K 16:9 9-Band Questions-First Fleet SLO Cockpit, Percentile Ribbons, & Inline 50% pmhost Drawer
 4. Hostile XSS payload injection verification across both apps
 """
 
@@ -132,11 +132,11 @@ def main() -> None:
                 assert expected_text in body_txt, f"Scenario {scen_btn} missing {expected_text!r}"
                 assert not errors2, f"App 2 error on {scen_btn}: {errors2}"
 
-            # Test Inline 50% Slide-Over host_stats Drawer
+            # Test Inline 50% Slide-Over pmhost Drawer
             page2.locator("button:has-text('◧ Drawer')").first.click()
             page2.wait_for_timeout(250)
             drawer_visible = page2.evaluate("() => !document.getElementById('host-drawer').classList.contains('hidden')")
-            assert drawer_visible, "Expected inline 50% host_stats drawer to open on click"
+            assert drawer_visible, "Expected inline 50% pmhost drawer to open on click"
             assert "Breadcrumb: pmfleet" in page2.locator("#host-drawer").inner_text()
             page2.keyboard.press("Escape")
             page2.wait_for_timeout(100)

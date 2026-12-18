@@ -2,10 +2,10 @@
 
 Serves:
 - App 1 ('/' and '/index.html'): Fleet Control Tower Pill Bar + 3-Across Widescreen Diagnostic Flyouts + Fleet PCP -T Inspector
-- App 2 ('/slo'): 24-Column 4K 16:9 9-Band Fleet Good-Minute SLO & Blast-Radius Cockpit + Inline 50% host_stats Drawer
+- App 2 ('/slo'): 24-Column 4K 16:9 9-Band Fleet Good-Minute SLO & Blast-Radius Cockpit + Inline 50% pmhost Drawer
 - Fleet Telemetry JSON API ('/api/fleet/summary'): Lock-free Roaring Bitmap filtered fleet snapshot
 - Edge Ingest API ('POST /api/fleet/ingest'): Authenticated (HMAC-SHA256) edge heartbeat & culprit receiver
-- Live Edge Proxy ('/api/fleet/host/<host_id>/live'): SSRF-guarded on-demand proxy to registered edge host_stats
+- Live Edge Proxy ('/api/fleet/host/<host_id>/live'): SSRF-guarded on-demand proxy to registered edge pmhost
 - OpenMetrics Stream A ('/metrics'): Low-cardinality VictoriaMetrics/Prometheus exposition endpoint
 
 Security Boundaries:
@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
-from .edge_bridge import fetch_edge_host_stats_safe, verify_fleet_signature
+from .edge_bridge import fetch_edge_pmhost_safe, verify_fleet_signature
 from .fleet_collector import FleetTelemetryCollector
 from .vm_bridge import format_openmetrics_stream_a
 
@@ -161,7 +161,7 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                         json.dumps({"error": "unknown_host_id", "host_id": sanitize_edge_string(host_id)}).encode("utf-8"),
                     )
                     return
-                live_data, err = fetch_edge_host_stats_safe(rec.host_stats_url, window_sec=60, timeout_sec=0.8)
+                live_data, err = fetch_edge_pmhost_safe(rec.pmhost_url, window_sec=60, timeout_sec=0.8)
                 out = {
                     "host_id": rec.host_id,
                     "hostname": rec.hostname,

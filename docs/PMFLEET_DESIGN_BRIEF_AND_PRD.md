@@ -3,30 +3,30 @@
 **Project Name:** `pmfleet`  
 **Target Scale:** `10` to `100,000+` Hosts (Single-Rack to Global Multi-Region Fleets)  
 **Target Platforms:** Windows (`pmda_windows` / `pmda_etw` / `windows_collector.py`), Linux (`pmdalinux` / `pmdasockets` / `linux_collector.py`), and macOS (`pmdadarwin` / `darwin_collector.py`)  
-**Companion Single-Host Cockpit:** [`host_stats`](file:///c:/Users/adm1xrw/Projects/External/host_stats)  
+**Companion Single-Host Cockpit:** [`pmhost`](file:///c:/Users/adm1xrw/Projects/External/pmhost)  
 **Contributing Personas:**
 1. **Ideas Generation & Fleet SLI/SLO Architect** — *Two-Tier Good-Minute Math, Tri-OS Semantic Normalization, Common-Factor Cohort Attribution, & Directional TCP Topology*
 2. **Human-Centered Design (HCD) & Cognitive Systems Engineer** — *`<10s` Cognitive Triage Loop, Questions-First Taxonomy, Dark-Host Accounting, & Fleet Anti-Deception Contracts (`F1–F10`)*
-3. **Principal UI/UX & 4K Visualization Architect** — *Dual Companion Web UIs (`/` & `/slo`), 24-Column 4K 16:9 Widescreen Layout, 4-Tier Percentile Ribbons (`P50/P95/P99/Max`), Fixed Y-Axes with `▲ OVERFLOW` Badges, & Zero-Context-Loss `host_stats` Drill-Down*
+3. **Principal UI/UX & 4K Visualization Architect** — *Dual Companion Web UIs (`/` & `/slo`), 24-Column 4K 16:9 Widescreen Layout, 4-Tier Percentile Ribbons (`P50/P95/P99/Max`), Fixed Y-Axes with `▲ OVERFLOW` Badges, & Zero-Context-Loss `pmhost` Drill-Down*
 4. **Principal Architecture & Scalability Expert** — *Two-Plane Cardinality-Bounded Telemetry, Streaming `t-digest` + Roaring Bitmap Rollup Engine, Zero-Dependency Python + `ctypes` Stack, & macOS (`darwin_collector.py` + `pmdadarwin`) Blueprint*
 
 ---
 
 ## 1. Executive Vision & Core Philosophy
 
-`host_stats` proved that single-host observability across Windows and Linux can achieve sub-second diagnostic clarity without external runtime bloat by combining **Good-Minute SLI/SLO accounting**, a **Questions-First hierarchy**, **Honest Measurement (`R1–R10`)**, **4K 16:9 percentile time-series ergonomics**, and **same-minute process/socket culprit attribution**.
+`pmhost` proved that single-host observability across Windows and Linux can achieve sub-second diagnostic clarity without external runtime bloat by combining **Good-Minute SLI/SLO accounting**, a **Questions-First hierarchy**, **Honest Measurement (`R1–R10`)**, **4K 16:9 percentile time-series ergonomics**, and **same-minute process/socket culprit attribution**.
 
-**`pmfleet`** extends the exact philosophy, visual grammar, and zero-dependency implementation choices of `host_stats` to a **potentially very large heterogeneous fleet (`10` to `100,000+` hosts) across Windows, Linux, and macOS (`darwin`)**.
+**`pmfleet`** extends the exact philosophy, visual grammar, and zero-dependency implementation choices of `pmhost` to a **potentially very large heterogeneous fleet (`10` to `100,000+` hosts) across Windows, Linux, and macOS (`darwin`)**.
 
 > [!IMPORTANT]
 > **The Four Non-Negotiable Laws of `pmfleet`:**
 > 1. **The Fleet 10-Second Rule (`<10s` Triage Loop):** Within 10 seconds of opening `pmfleet` on a 4K 16:9 display—without scrolling or writing a query—an operator must deterministically answer:
 >    - *(Seconds 0–3)* **Is the fleet hurting right now, and can I trust the telemetry?** (Fleet Verdict, Good-Minute Yield %, Error Budget Burn, and Dark/Stale Host Accounting).
 >    - *(Seconds 3–7)* **Is this a systemic cohort outage or a few rogue outliers, and which resource domain is the bottleneck?** (Neutral Cause Hypothesis, Common-Factor Cohort Matrix, and `P50/P95/P99/Max` distribution ribbons).
->    - *(Seconds 7–10)* **Which specific hosts, processes, services, or TCP sockets are the worst offenders, and how do I inspect them?** (Worst-$K$ Leaderboard with 1-click synchronized handoff into that host's live `host_stats` UI).
+>    - *(Seconds 7–10)* **Which specific hosts, processes, services, or TCP sockets are the worst offenders, and how do I inspect them?** (Worst-$K$ Leaderboard with 1-click synchronized handoff into that host's live `pmhost` UI).
 > 2. **Questions-First Everywhere:** No band or panel is ever titled with a raw metric name or kernel noun. Every band and panel is titled with the **exact operational question** the human responder is trying to answer, explicitly contrasting **Systemic / Cohort Shifts** against **Localized Outlier Skew**.
 > 3. **Honest Fleet Telemetry (`F1–F10` Anti-Deception Contracts):** Unmeasured, silent, or stale (`>30s`) hosts are rendered in neutral grey (`UNKNOWN: STALE` or `DARK HOST`), **never** dropped silently from denominators (preventing Survivorship Bias), **never** substituted with `vector(0)`, and **never** blending `MODELLED` OS pressure proxies into strict `MEASURED` SLI budgets without explicit badging.
-> 4. **`host_stats` Architectural & Implementation Parity:** Zero third-party Python runtime dependencies (`Python 3.12+` standard library + `ctypes` + `sqlite3`), decoupled background rollup loops (`_record_fleet_tick`) vs. lock-free atomic reader snapshots (`view_fleet_snapshot`), contained `pmproxy`/VictoriaMetrics bridges, offline `tailwind-local.css` with strict CSP and `Host`-header guard, and Dashboards-as-Code Grafana generation with a static CI linter.
+> 4. **`pmhost` Architectural & Implementation Parity:** Zero third-party Python runtime dependencies (`Python 3.12+` standard library + `ctypes` + `sqlite3`), decoupled background rollup loops (`_record_fleet_tick`) vs. lock-free atomic reader snapshots (`view_fleet_snapshot`), contained `pmproxy`/VictoriaMetrics bridges, offline `tailwind-local.css` with strict CSP and `Host`-header guard, and Dashboards-as-Code Grafana generation with a static CI linter.
 
 ---
 
@@ -39,7 +39,7 @@ At 03:00 UTC during a Severity-1 incident, human working memory contracts to **3
 
 | Persona | Primary Responsibility Under Fire | Core Mental Model | Primary Cognitive Failure Mode Prevented by `pmfleet` |
 | :--- | :--- | :--- | :--- |
-| **1. Fleet On-Call SRE** *(Primary Responder)* | Triage paging alerts within `<10s`; determine if the issue is systemic or isolated; drain, rollback, or failover; pivot to `host_stats` on suspect nodes. | *"Show me the shape of the pain across the fleet, tell me if any hosts died silently, and give me a 1-click jump to the broken cohort or rogue host."* | **Survivorship Bias & Metric Hunt:** Missing hosts dropping out of `avg()`/`quantile()` queries making a crashing fleet look "green", or opening 20 browser tabs of single-host dashboards at random. |
+| **1. Fleet On-Call SRE** *(Primary Responder)* | Triage paging alerts within `<10s`; determine if the issue is systemic or isolated; drain, rollback, or failover; pivot to `pmhost` on suspect nodes. | *"Show me the shape of the pain across the fleet, tell me if any hosts died silently, and give me a 1-click jump to the broken cohort or rogue host."* | **Survivorship Bias & Metric Hunt:** Missing hosts dropping out of `avg()`/`quantile()` queries making a crashing fleet look "green", or opening 20 browser tabs of single-host dashboards at random. |
 | **2. Platform / OS / Kernel Owner** *(Escalation Specialist)* | Diagnose kernel regressions, driver stalls, cgroup/Job Object misconfigurations, hypervisor steal, or storage/network fabric pathologies across Linux, Windows, and macOS. | *"Is this pressure signal native kernel PSI or a modelled proxy? Does the anomaly correlate with a kernel version, OS family, minifilter driver, or rollout wave?"* | **Apples-to-Oranges Aggregation:** Blending modelled Windows/macOS pressure indices with native Linux PSI counters, or mistaking unsupported OS metrics for healthy `0` values. |
 | **3. Incident Commander (IC)** *(Coordination & Blast Radius)* | Assess customer-facing blast radius, coordinate mitigations across teams, and verify whether mitigations are working in real time. | *"How many hosts and which AZs/clusters are impacted right now, can I trust the telemetry, and is the fleet recovering after our mitigation?"* | **False Reassurance ("Greenwashing"):** Declaring an incident resolved because reporting hosts are green while 18% of the fleet is dark/stale behind a network partition. |
 | **4. Capacity & Reliability Lead** *(Proactive SLO & Tail Sizing)* | Evaluate fleet-wide SLO burn rates, identify chronic tail-latency bottlenecks, spot straggler hardware before it pages, and right-size cohorts. | *"Where is our fleet running out of headroom at P95/P99, and how much of our SLO error budget is consumed by chronic tail outliers vs. fleet-wide load?"* | **Mean-Value Blindness:** Fleet averages hiding chronic P99 scheduling stalls, NVMe wear-out stragglers, or asymmetric AZ load imbalances. |
@@ -64,7 +64,7 @@ flowchart LR
 
     subgraph P3["Seconds 7–10: Culprit Verification & Pivot (Bands 4–9)"]
         Q7["7. Which specific workloads, PIDs, devices, or sockets are responsible?"]
-        Q8["8. 1-Click Inline Drawer or Full-Screen Jump to host_stats"]
+        Q8["8. 1-Click Inline Drawer or Full-Screen Jump to pmhost"]
         Q7 --> Q8
     end
 
@@ -98,7 +98,7 @@ $$N_{\text{expected}} = N_{\text{healthy}} + N_{\text{degraded\_or\_critical}} +
 | **`F7`** | **Systemic vs. Outlier Disambiguation** | Every fleet distribution panel explicitly compares median (`P50`) against tail (`P99`/`Max`) and badges whether an anomaly is a `SYSTEMIC SHIFT` or `TAIL OUTLIER SKEW`. |
 | **`F8`** | **Maintenance vs. Crash Separation** | Planned maintenance requires an active, non-expired cordon/maintenance token; all other non-reporting hosts default to `UNEXPECTED SILENCE (DARK)` with their **Last-Gasp Pre-Silence Snapshot** preserved. |
 | **`F9`** | **Neutral Fleet Hypothesis Synthesis** | The Band 2 Cause Hypothesis card uses a neutral slate container (`#1e293b`), states confidence and scope (`Systemic` vs. `Outlier`), cites `[MEASURED]`/`[MODELLED]` provenance, and provides 1-click evidence jumps. |
-| **`F10`** | **1-Click Contextual `host_stats` Handoff** | Every outlier host in `pmfleet` provides a 1-click deep link (or inline 50% drawer) into `host_stats` carrying `host`, `window`, `from`, `to`, `cursor`, and `focus`. |
+| **`F10`** | **1-Click Contextual `pmhost` Handoff** | Every outlier host in `pmfleet` provides a 1-click deep link (or inline 50% drawer) into `pmhost` carrying `host`, `window`, `from`, `to`, `cursor`, and `focus`. |
 
 ---
 
@@ -107,7 +107,7 @@ $$N_{\text{expected}} = N_{\text{healthy}} + N_{\text{degraded\_or\_critical}} +
 
 ### 3.1 Solving the "Large-Fleet Conjunction Fallacy"
 
-In single-host `host_stats`, a minute $t$ is a **Good Host-Minute** ($G_{h,t} \in \{0, 1\}$) if and only if all 10 SLIs pass simultaneously:
+In single-host `pmhost`, a minute $t$ is a **Good Host-Minute** ($G_{h,t} \in \{0, 1\}$) if and only if all 10 SLIs pass simultaneously:
 $$G_{h,t} = \prod_{i \in \{A1..A7, B1..B3\}} \mathbb{I}\left(\text{SLI}_{h,t}^{(i)} = \text{GOOD}\right)$$
 
 However, taking a naive logical `AND` across $N = 100,000$ hosts collapses mathematically (**the Conjunction Fallacy of Large Fleets**): even if every host achieves a $99.99\%$ Good-Minute rate ($p = 0.9999$), the probability that all $100,000$ hosts are simultaneously green in the same minute is:
@@ -163,7 +163,7 @@ A naive "all hosts must be green" fleet SLI would report **$0\%$ Good Fleet-Minu
 3. **Sibling-Cohort Robust Z-Score (*Silent Fleet Drift & Hardware Straggler Detection*):**
    - Computes $Z_{\text{robust}}(h, m, t) = \frac{x_{h,m,t} - \text{Median}_{j \in \mathcal{C}}(x_{j,m,t})}{1.4826 \cdot \text{MAD}_{j \in \mathcal{C}}(x_{j,m,t})}$ within each `(service_role, os, hw_sku)` peer group to catch thermally throttled nodes, degraded NVMe drives, or canary memory leaks ($Z_{\text{robust}} > 4.5$ for $\ge 30\text{m}$) before hard thresholds trip.
 4. **Automated "Freeze & Fetch" Edge Forensic Pull:**
-   - When a Cohort Incident or Chronic Outlier triggers, `pmfleet` issues an authenticated **Forensic Pin RPC** to the top $M=5$ worst breaching hosts plus $M=2$ healthy control peers in the same rack/AZ, freezing their local 1-second ring buffer (`host_stats` ring / `pmlogger` archive) over $[t_{\text{breach}} - 120\text{s}, t_{\text{breach}} + 60\text{s}]$ without flooding the network from all 100,000 hosts.
+   - When a Cohort Incident or Chronic Outlier triggers, `pmfleet` issues an authenticated **Forensic Pin RPC** to the top $M=5$ worst breaching hosts plus $M=2$ healthy control peers in the same rack/AZ, freezing their local 1-second ring buffer (`pmhost` ring / `pmlogger` archive) over $[t_{\text{breach}} - 120\text{s}, t_{\text{breach}} + 60\text{s}]$ without flooding the network from all 100,000 hosts.
 
 ---
 
@@ -172,7 +172,7 @@ A naive "all hosts must be green" fleet SLI would report **$0\%$ Good Fleet-Minu
 
 ### 4.1 Two Companion UIs in One Repo + Dashboards-as-Code Grafana Suite
 
-Mirroring `host_stats`, `pmfleet` serves two purpose-built web interfaces from the same hardened process alongside a programmatic Grafana generator (`grafana/generate_fleet_dashboard.py`) and CI linter (`grafana/validate_dashboards.py`):
+Mirroring `pmhost`, `pmfleet` serves two purpose-built web interfaces from the same hardened process alongside a programmatic Grafana generator (`grafana/generate_fleet_dashboard.py`) and CI linter (`grafana/validate_dashboards.py`):
 
 1. **App 1 (`/`): Fleet Control Tower — Glanceable Pill Bar + 3-Across Widescreen Diagnostic Flyouts + Fleet PCP `-T` Inspector**
    - **Top Fleet Pill Bar (8 Subsystem Macro-Pills):** `Fleet Good-Minute SLO`, `Memory Pressure (PSI/Compressor/Swap)`, `CPU & RunQ Saturation`, `IRQ / SoftIRQ / DPC Storm`, `Storage I/O Latency`, `Network / TCP Retransmits`, `FD & Socket Exhaustion`, and `PCP Telemetry Quorum (pmcd/pmlogger freshness)`.
@@ -180,7 +180,7 @@ Mirroring `host_stats`, `pmfleet` serves two purpose-built web interfaces from t
    - **3-Across Widescreen Diagnostic Popover Flyouts:** Clicking any pill expands a 3-column widescreen drawer (`repeat(3, minmax(0, 1fr))`):
      - *Column 1 (Temporal Distribution):* High-frame-rate time-series percentile ribbon (`P50 / P95 / P99 / Max`) with fixed y-axis and `▲ OVERFLOW` badge.
      - *Column 2 (Spatial Blast Radius):* Cohort breakdown heatmap (`OS × Role × AZ`) showing where tail skew is concentrated.
-     - *Column 3 (Actionable Culprits):* Top-10 Worst Hosts & Culprit Instances (`process`, `systemd unit` / `Windows Service` / `launchd label`, `block device`, `NIC`, or `TCP 5-tuple`) with hover-to-pin trace overlay on Column 1 and 1-click launch into `host_stats`.
+     - *Column 3 (Actionable Culprits):* Top-10 Worst Hosts & Culprit Instances (`process`, `systemd unit` / `Windows Service` / `launchd label`, `block device`, `NIC`, or `TCP 5-tuple`) with hover-to-pin trace overlay on Column 1 and 1-click launch into `pmhost`.
    - **Fleet PCP `-T` Metric Inspector Modal:** Search any PCP metric across the fleet to view its `pminfo -T` help text, cross-OS availability badge (`Linux`, `Windows`, `macOS`), live fleet percentile strip (`Min / P50 / P90 / P95 / P99 / Max`), and Top-20 extreme host-instance pairs.
 
 2. **App 2 (`/slo`): 4K 16:9 Widescreen (`3840×2160` / `2880×1620`) Questions-First Fleet SLO & Blast-Radius Cockpit**
@@ -213,17 +213,17 @@ Every fleet time-series panel plots a standardized **4-tier percentile fan** wit
 | **Band 6** *(Storage I/O Latency, Saturation & Volumes)* | ***"Is storage slowing down workloads across a shared backend, or do we have isolated dying drives and full filesystems?"*** | **6.1 (`w=6`):** *Are block device latencies (`max_dev(await_ms)`) elevated across a cohort or spiked on individual drives?*<br>**6.2 (`w=6`):** *Which hosts have block device queues pegged (`util_pct` & I/O PSI)?*<br>**6.3 (`w=6`):** *Are any filesystems or APFS/ZFS pools running out of space (`>=85%`) or inodes?*<br>**6.4 (`w=6`):** *Top-10 Storage-Saturated Hosts, Devices & Mounts (`[↗ /slo?focus=storage]`)* | Disk Await Y-axis: `[0ms..50ms]` with `▲ OVERFLOW` badge. Volume Fullness Y-axis: `[0%..100%]`. |
 | **Band 7** *(Network Fabric, TCP Retransmits & Directional RTT)* | ***"Is the network fabric or a downstream VIP dropping packets across a zone, or is a single host saturating its NIC?"*** | **7.1 (`w=6`):** *Are active-socket TCP retransmissions (`segs/s` & `%`) spiking across a rack/AZ or isolated?*<br>**7.2 (`w=6`):** *Are packets dropping at the NIC ring buffer, driver, or softnet backlog (`drops/s`)?*<br>**7.3 (`w=6`):** *Directional TCP Topology Matrix (Source Host/Rack vs. Remote VIP `Δretrans` & unjudged `srtt_ms` attribution)*<br>**7.4 (`w=6`):** *Top-10 Network-Degraded Hosts, NICs & Remote VIPs (`[↗ /slo?focus=network]`)* | Retransmit Ratio Y-axis: `[0%..2.0%]` (`▲ OVERFLOW`). RTT (`srtt_ms`) is shown strictly for directional attribution and never fails `F-SLI-A7`. |
 | **Band 8** *(Sockets, Ephemeral Ports, FDs & OS Platform Health)* | ***"Are any hosts exhausting sockets, ephemeral ports, file descriptors, or hitting OS/thermal/crash limits?"*** | **8.1 (`w=6`):** *Are hosts approaching ephemeral port, file descriptor, or `conntrack` limits (`% of max`)?*<br>**8.2 (`w=6`):** *Are processes leaking `CLOSE_WAIT` sockets, churning `TIME_WAIT`, or dropping `SYN` backlog?*<br>**8.3 (`w=6`):** *Have any hosts suffered unexpected reboots, thermal throttling, ECC errors, or Windows Nonpaged Pool exhaustion?*<br>**8.4 (`w=6`):** *Top-10 Socket/FD/Platform-Degraded Hosts & Leaking Processes (`[↗ /slo?focus=sockets]`)* | Port/FD Util Y-axis: `[0%..100%]`. Pathological Socket States Y-axis: `[0..5,000]` (`▲ OVERFLOW`). |
-| **Band 9** *(Worst-Offenders Leaderboard, Fleet Workloads & Pipeline Health)* | ***"Which exact hosts or fleet-wide workloads require immediate intervention right now, and is the PCP telemetry pipeline healthy?"*** | **9.1 (`w=10`):** *Actionable Top-$N$ Worst-Offenders Leaderboard (Host, Cohort, Honest Verdict Badge, Primary Bottleneck, `[MEASURED|MODELLED]`, Culprit PID/Socket, `[📌 Pin]`, `[↗ Open in host_stats]`)*<br>**9.2 (`w=8`):** *Which top cgroups, services, or processes (`comm`) are consuming the most CPU/Mem/IO across the fleet?*<br>**9.3 (`w=6`):** *PCP Telemetry Pipeline Health (`pmcd`/`pmlogger`/`pmproxy` poll success %, latency ribbon, & Dark/Stale Quarantine List)* | Poll Success Y-axis: `[95%..100%]` (`▼ UNDERFLOW`). 1-click inline drawer (`Space`) or full-screen `host_stats` (`Enter`). |
+| **Band 9** *(Worst-Offenders Leaderboard, Fleet Workloads & Pipeline Health)* | ***"Which exact hosts or fleet-wide workloads require immediate intervention right now, and is the PCP telemetry pipeline healthy?"*** | **9.1 (`w=10`):** *Actionable Top-$N$ Worst-Offenders Leaderboard (Host, Cohort, Honest Verdict Badge, Primary Bottleneck, `[MEASURED|MODELLED]`, Culprit PID/Socket, `[📌 Pin]`, `[↗ Open in pmhost]`)*<br>**9.2 (`w=8`):** *Which top cgroups, services, or processes (`comm`) are consuming the most CPU/Mem/IO across the fleet?*<br>**9.3 (`w=6`):** *PCP Telemetry Pipeline Health (`pmcd`/`pmlogger`/`pmproxy` poll success %, latency ribbon, & Dark/Stale Quarantine List)* | Poll Success Y-axis: `[95%..100%]` (`▼ UNDERFLOW`). 1-click inline drawer (`Space`) or full-screen `pmhost` (`Enter`). |
 
-### 4.4 Deterministic Deep-Link & Dual-Mode Handoff to `host_stats`
+### 4.4 Deterministic Deep-Link & Dual-Mode Handoff to `pmhost`
 
-Operators pivot from `pmfleet` to single-host `host_stats` with zero context loss via two modes:
-1. **In-Page 50% Slide-Over Split Drawer (`Click Row` or `Spacebar`):** Opens a `1920px`-wide (on 4K) right-hand drawer embedding the target host's live `host_stats` view while keeping the left 50% locked on the fleet percentile ribbons and Worst-$K$ table. Pressing `j` / `k` steps through each offending host in `<150ms`.
-2. **Full-Screen 4K Dedicated Tab (`Ctrl/Cmd + Click` or `Enter`):** Opens `host_stats` with a deterministic bidirectional URL contract:
+Operators pivot from `pmfleet` to single-host `pmhost` with zero context loss via two modes:
+1. **In-Page 50% Slide-Over Split Drawer (`Click Row` or `Spacebar`):** Opens a `1920px`-wide (on 4K) right-hand drawer embedding the target host's live `pmhost` view while keeping the left 50% locked on the fleet percentile ribbons and Worst-$K$ table. Pressing `j` / `k` steps through each offending host in `<150ms`.
+2. **Full-Screen 4K Dedicated Tab (`Ctrl/Cmd + Click` or `Enter`):** Opens `pmhost` with a deterministic bidirectional URL contract:
    ```text
-   https://<pmfleet_or_host_stats>/host/<fqdn>/slo?window=300&from=1765759200000&to=1765759500000&cursor=1765759330000&focus=storage&highlight_metric=disk.dev.await&highlight_instance=nvme1n1&cohort_return_url=...
+   https://<pmfleet_or_pmhost>/host/<fqdn>/slo?window=300&from=1765759200000&to=1765759500000&cursor=1765759330000&focus=storage&highlight_metric=disk.dev.await&highlight_instance=nvme1n1&cohort_return_url=...
    ```
-   Includes a persistent top-left breadcrumb inside `host_stats`: `[← Back to pmfleet: windows / sql-prod / use1-az2 (14/120 Bad Hosts) | Prev Host (k) | Next Worst Host (j)]`.
+   Includes a persistent top-left breadcrumb inside `pmhost`: `[← Back to pmfleet: windows / sql-prod / use1-az2 (14/120 Bad Hosts) | Prev Host (k) | Next Worst Host (j)]`.
 
 ---
 
@@ -239,7 +239,7 @@ flowchart TB
     subgraph Tier1["Tier 1: Edge Host Node (Windows, Linux, macOS) — 1.0s High-Res Loop (<0.5% CPU, <35 MB RSS)"]
         OS["OS Kernel APIs (ctypes: Win32/PDH, Linux /proc & PSI, macOS Mach/sysctl/libproc/IOKit)"]
         PCP["PCP Daemon Tier (pmcd + pmda_windows/etw | pmdalinux/sockets | pmdadarwin + pmlogger + pmie + pmproxy)"]
-        HS["host_stats Edge Engine (collector.py: 1.0s _record_tick, 60m/24h SLI Bitmap, Local Ring & --state-file)"]
+        HS["pmhost Edge Engine (collector.py: 1.0s _record_tick, 60m/24h SLI Bitmap, Local Ring & --state-file)"]
         OS --> HS
         PCP -->|"pcp_bridge.py (machineid verified)"| HS
     end
@@ -271,7 +271,7 @@ flowchart TB
 #### Plane B: Conditional Top-$K$ Culprit Stream & On-Demand Edge Forensic Pull
 - Process names (`pid`, `comm`), services, and TCP 5-tuples are **never** emitted as continuous TSDB labels across healthy hosts.
 - **Event-Driven Culprit Envelope:** Whenever an edge host enters `WATCH`, `WARNING`, or `CRITICAL` (or fails any `SLI-A4..A7` minute), its heartbeat automatically attaches the **Top-5 Culprit Processes/Services** and **Top-5 Breaching TCP Sockets** for that exact minute (`F-SLI-B2`), stored in `pmfleet`'s bounded **Culprit Incident Ring (`culprit_store.py`, SQLite WAL + in-memory LRU)**.
-- **Live Edge Proxy & "Freeze & Fetch":** Clicking a host in `pmfleet` proxies an authenticated, SSRF-guarded request directly to the edge node's `host_stats` (`/api/stats`) or `pmproxy` (`/pmapi/fetch`) endpoint for live 1.0s streaming.
+- **Live Edge Proxy & "Freeze & Fetch":** Clicking a host in `pmfleet` proxies an authenticated, SSRF-guarded request directly to the edge node's `pmhost` (`/api/stats`) or `pmproxy` (`/pmapi/fetch`) endpoint for live 1.0s streaming.
 
 ### 5.2 Scaling Topologies (`--role={standalone,relay,global}`)
 
@@ -294,7 +294,7 @@ pmfleet/
 ├── registry.py                     # Expected inventory (N_expected), maintenance token tracker, cohort tagger & circuit breakers
 ├── culprit_store.py                # Bounded SQLite WAL + in-memory LRU ring for conditional Top-K process/socket envelopes
 ├── web_server.py                   # Hardened ThreadingHTTPServer (Host guard, CSP, mTLS/HMAC auth, SSRF proxy guard, html.escape)
-├── collectors/                     # Deployable zero-dependency edge collectors (shared contract with host_stats)
+├── collectors/                     # Deployable zero-dependency edge collectors (shared contract with pmhost)
 │   ├── collector.py                # Edge 1.0s engine + /api/stats?mode=fleet_summary & culprit envelope emitter
 │   ├── windows_collector.py        # Win32 / IP Helper ESTATS / PDH ctypes backend
 │   ├── linux_collector.py          # Linux /proc, /sys, PSI, Netlink INET_DIAG backend
@@ -303,7 +303,7 @@ pmfleet/
 ├── static/
 │   ├── index.html                  # App 1 (/) Pill Bar + 3-Across Flyouts & App 2 (/slo) 4K 16:9 9-Band Cockpit
 │   ├── tailwind-local.css          # Offline pre-compiled Tailwind CSS bundle (zero CDN dependencies)
-│   └── app.js                      # High-frame-rate uPlot/Canvas percentile ribbons, Roaring facet bar & host_stats drawer
+│   └── app.js                      # High-frame-rate uPlot/Canvas percentile ribbons, Roaring facet bar & pmhost drawer
 ├── grafana/
 │   ├── generate_fleet_dashboard.py # Dashboards-as-Code generator for 4K 16:9 Fleet SLO & Cohort Dashboards
 │   ├── fleet_slo_rules.py          # MetricsQL recording & alerting rules for F-SLI-A1..A7 and F-SLI-B1..B4
@@ -337,7 +337,7 @@ To support **Windows, Linux, and macOS** (Apple Silicon `arm64` and Intel `x86_6
 
 ### 6.1 macOS Native `ctypes` Implementation Blueprint (`darwin_collector.py`)
 
-| Subsystem | macOS Native API (`ctypes`) | Key Structs / Counters Extracted | Normalization to `host_stats` / `pmfleet` Contract |
+| Subsystem | macOS Native API (`ctypes`) | Key Structs / Counters Extracted | Normalization to `pmhost` / `pmfleet` Contract |
 | :--- | :--- | :--- | :--- |
 | **1. CPU & Per-Core Load** | `host_statistics(HOST_PORT, HOST_CPU_LOAD_INFO, ...)` & `host_processor_info(HOST_PORT, PROCESSOR_CPU_LOAD_INFO, ...)` (with `vm_deallocate` cleanup) + `sysctlbyname("vm.loadavg")` | `cpu_ticks[CPU_STATE_{USER,SYSTEM,IDLE,NICE}]` per logical core (`16KB` page-aligned on `arm64`); `ldavg[0..2] / fscale` normalized by `hw.logicalcpu`. | Computes `cpu.busy_pct`, per-core imbalance (`percpu.max`), and normalized queue ratio $Q = \text{loadavg}_{1\text{m}} / \text{logical\_cpus}$. |
 | **2. Memory, XNU VM Compressor & Swap** | `host_statistics64(HOST_PORT, HOST_VM_INFO64, ...)` + `sysctlbyname("vm.swapusage")` + `sysctlbyname("kern.memorystatus_vm_pressure_level")` | `free_count`, `active_count`, `inactive_count`, `wire_count`, `compressor_page_count`, `speculative_count`, `purgeable_count`, `compressions`, `decompressions`, `swapins`, `swapouts`; pressure level `1` (`NORMAL`), `2` (`WARN`), `4` (`CRITICAL`). | $\text{MemAvailable} = (\text{free} + \text{inactive} + \text{purgeable} + \text{speculative}) \times \text{PAGE\_SIZE}$. Tracks XNU VM Compressor occupancy & decompression storms alongside SSD swap. |
@@ -370,11 +370,11 @@ To support **Windows, Linux, and macOS** (Apple Silicon `arm64` and Intel `x86_6
 +--------------------------------------------+  +--------------------------------------------+  +--------------------------------------------+
 ```
 
-Both `host_stats` (single-host) and `pmfleet` (10 to 100,000+ hosts) separate **what hurts workloads right now** (**Lens 1: Resource Impact**) from **what hurts next** (**Lenses 2–6: Exposure & Posture**). A single blended "health score" is forbidden because it hides whether a host or cohort is actively burning customer SLOs today (`Unhealthy`) or is currently unimpaired but fragile, unpatched, out-of-support, or blind (`At risk`).
+Both `pmhost` (single-host) and `pmfleet` (10 to 100,000+ hosts) separate **what hurts workloads right now** (**Lens 1: Resource Impact**) from **what hurts next** (**Lenses 2–6: Exposure & Posture**). A single blended "health score" is forbidden because it hides whether a host or cohort is actively burning customer SLOs today (`Unhealthy`) or is currently unimpaired but fragile, unpatched, out-of-support, or blind (`At risk`).
 
-### 7.1 The Six-Lens Holistic Health Architecture Across `host_stats` and `pmfleet`
+### 7.1 The Six-Lens Holistic Health Architecture Across `pmhost` and `pmfleet`
 
-| Lens | Core Operational Question | Named Ladder (Best $\to$ Middle $\to$ Worst) | Edge Evaluation (`host_stats`) | Fleet Aggregation & Estate View (`pmfleet`) |
+| Lens | Core Operational Question | Named Ladder (Best $\to$ Middle $\to$ Worst) | Edge Evaluation (`pmhost`) | Fleet Aggregation & Estate View (`pmfleet`) |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Resource Impact** *(Hurts Now — Live)* | *"Are workloads losing time, throughput or correctness?"* | `Unimpaired` · `Degraded` · `Impaired` · `Failing` | `1.0s` live sampling; `60s` Good-Minute evaluation (`SLI-A4..A7`). | Real-time (`10s–60s`) `F-SLI-A4..A7` Host-Minute Yield, `P50/P95/P99/Max` ribbons, & Worst-$K$ live triage. |
 | **2. Software Currency** *(Hurts Next — Backlog)* | *"Is every layer on a line its maintainer still fixes?"* | `Current` · `Lagging` · `End of life` | Low-frequency scan (`1h–24h`): OS release, minor/SP level, kernel track (`HWE`/GA), & static/vendored binaries vs. EOL catalog. | Fleet EOL Horizon Matrix: hosts by OS/kernel/runtime line & days-to-EOS countdown (e.g., Ubuntu HWE, Windows Server 2016/2019, RHEL 9, K8s, vSphere). |
@@ -387,7 +387,7 @@ Both `host_stats` (single-host) and `pmfleet` (10 to 100,000+ hosts) separate **
 
 ### 7.2 Holistic Host & Cohort Verdict Composition (`Slide 24` Rules)
 
-Every host in `host_stats` and `pmfleet` computes a deterministic **5-Tier Holistic Verdict** where **Lens 1 decides active unhealthiness and Lenses 2–6 raise exposure**, evaluated top-to-bottom (**first matching row wins**):
+Every host in `pmhost` and `pmfleet` computes a deterministic **5-Tier Holistic Verdict** where **Lens 1 decides active unhealthiness and Lenses 2–6 raise exposure**, evaluated top-to-bottom (**first matching row wins**):
 
 | Priority | Holistic Host Verdict | Exact Evaluation Rule | Operational Action (`Slide 24` & `Slide 31`) |
 | :---: | :--- | :--- | :--- |
@@ -400,7 +400,7 @@ Every host in `host_stats` and `pmfleet` computes a deterministic **5-Tier Holis
 **Three Mandatory Verdict Adjustment Rules:**
 1. **Duration Counts:** A Lens 1 signal must persist for $\ge 5\text{ minutes}$ (or recur across $\ge 3$ days) before setting the host verdict.
 2. **Configuration Amplifies (`Lens 4 -> Lens 1`):** A `Hazardous` Lens 4 setting in the same subsystem (e.g., percentage dirty limits on a 512 GB host experiencing I/O wait, or small listen backlogs during SYN drops) automatically elevates Lens 1 `Degraded` to `Impaired` (`Unhealthy`).
-3. **Blindness Caps Confidence (`Lens 6 -> Band 2`):** When Lens 6 is `Partial` or `Blind` (e.g., missing per-cgroup pressure or missing OS event stream), `host_stats` and `pmfleet` cap the Band 2 Neutral Cause Hypothesis confidence badge at `Medium` or `Low`.
+3. **Blindness Caps Confidence (`Lens 6 -> Band 2`):** When Lens 6 is `Partial` or `Blind` (e.g., missing per-cgroup pressure or missing OS event stream), `pmhost` and `pmfleet` cap the Band 2 Neutral Cause Hypothesis confidence badge at `Medium` or `Low`.
 
 ---
 
@@ -438,11 +438,11 @@ When ready to transition from PRD to execution, `pmfleet` is structured for gate
 2. **Gate 2 — Tri-OS Edge Collectors & macOS (`darwin_collector.py` + `pmdadarwin`) Integration:**
    - Implement `darwin_collector.py` using Mach/`sysctl`/`libproc`/IOKit `ctypes` bindings plus `pcp_bridge.py` `pmdadarwin` support.
    - Add `/api/stats?mode=fleet_summary` and conditional Top-$K$ culprit envelope emission across `windows_collector.py`, `linux_collector.py`, and `darwin_collector.py`.
-3. **Gate 3 — Dual Web UIs (`/` Control Tower Pill+Flyouts & `/slo` 4K 16:9 9-Band Cockpit) + `host_stats` Drill-Down:**
-   - Build `web_server.py` (strict `Host` guard, CSP, mTLS/HMAC auth, SSRF-safe live edge proxy) and `static/` UI (`uPlot`/Canvas 4-tier percentile ribbons, fixed y-axes with `▲ OVERFLOW` badges, Neutral Cause Hypothesis card, inline 50% `host_stats` slide-over drawer, and deterministic deep-link URL contract).
+3. **Gate 3 — Dual Web UIs (`/` Control Tower Pill+Flyouts & `/slo` 4K 16:9 9-Band Cockpit) + `pmhost` Drill-Down:**
+   - Build `web_server.py` (strict `Host` guard, CSP, mTLS/HMAC auth, SSRF-safe live edge proxy) and `static/` UI (`uPlot`/Canvas 4-tier percentile ribbons, fixed y-axes with `▲ OVERFLOW` badges, Neutral Cause Hypothesis card, inline 50% `pmhost` slide-over drawer, and deterministic deep-link URL contract).
 4. **Gate 4 — Dashboards-as-Code Grafana Suite, CI Linter & Multi-Scale Playwright Verification:**
    - Build `grafana/generate_fleet_dashboard.py`, `fleet_slo_rules.py`, OS rules (`windows`, `linux`, `darwin`), and `validate_dashboards.py`.
    - Verify end-to-end with deterministic synthetic fixtures (`fleet_10`, `fleet_1k`, `fleet_100k`) and headless Playwright tests asserting `<100ms` cohort filtering, zero console/CSP errors, and full `F1–F10` anti-deception compliance.
 5. **Gate 5 (Backlog) — Holistic "Now and Future Risk" Posture Lenses 2–6 (`BL-POSTURE-1..6` & `F-BL-POSTURE-1..5`):**
-   - Implement low-frequency edge posture evaluators in `host_stats` (Software Currency EOL catalog, Patch Currency + "installed vs. running" memory/reboot check + CISA KEV + ASD Essential Eight latency, Configuration fault-amplification checks, Security/CIS/blast-radius checks, and unified event timeline).
-   - Add the 6-Lens Holistic Verdict Strip to `host_stats` and `pmfleet`, the `/posture` weekly review dashboard, cross-layer VMware/Kubernetes UUID joins, and RBAC wallboard redaction for host-level KEV lists.
+   - Implement low-frequency edge posture evaluators in `pmhost` (Software Currency EOL catalog, Patch Currency + "installed vs. running" memory/reboot check + CISA KEV + ASD Essential Eight latency, Configuration fault-amplification checks, Security/CIS/blast-radius checks, and unified event timeline).
+   - Add the 6-Lens Holistic Verdict Strip to `pmhost` and `pmfleet`, the `/posture` weekly review dashboard, cross-layer VMware/Kubernetes UUID joins, and RBAC wallboard redaction for host-level KEV lists.

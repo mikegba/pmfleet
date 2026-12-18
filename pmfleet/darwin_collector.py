@@ -1,4 +1,4 @@
-"""Native macOS (Darwin / XNU) Edge Telemetry Collector for host_stats & pmfleet.
+"""Native macOS (Darwin / XNU) Edge Telemetry Collector for pmhost & pmfleet.
 
 Uses zero third-party Python packages (standard library `ctypes` bindings to
 `/usr/lib/libSystem.B.dylib` and `/System/Library/Frameworks/IOKit.framework/IOKit`):

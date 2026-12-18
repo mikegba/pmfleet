@@ -86,7 +86,7 @@
           "max": 100.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-1",
               "targetBlank": true
             }
@@ -155,7 +155,7 @@
           "max": 100.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-1",
               "targetBlank": true
             }
@@ -206,7 +206,7 @@
           "max": 20.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-1",
               "targetBlank": true
             }
@@ -248,7 +248,7 @@
           "max": 100.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-1",
               "targetBlank": true
             }
@@ -317,7 +317,7 @@
           "max": 50.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=memory",
               "targetBlank": true
             }
@@ -368,7 +368,7 @@
           "max": 100.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=memory",
               "targetBlank": true
             }
@@ -437,7 +437,7 @@
           "max": 100.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=cpu",
               "targetBlank": true
             }
@@ -506,7 +506,7 @@
           "max": 4.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=cpu",
               "targetBlank": true
             }
@@ -566,7 +566,7 @@
           "max": 100.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=irq",
               "targetBlank": true
             }
@@ -635,7 +635,7 @@
           "max": 50.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=storage",
               "targetBlank": true
             }
@@ -695,7 +695,7 @@
           "max": 2.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=network",
               "targetBlank": true
             }
@@ -755,7 +755,7 @@
           "max": 200.0,
           "links": [
             {
-              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "title": "Drill Down to Single-Host pmhost (/slo)",
               "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=sockets",
               "targetBlank": true
             }

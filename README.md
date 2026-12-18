@@ -1,8 +1,19 @@
 # `pmfleet` — Tri-OS Fleet Good-Minute SLO & Blast-Radius Control Tower
 
-`pmfleet` is the multi-host (`10` to `100,000+` hosts) companion to [`host_stats`](../host_stats), built on the exact same observability philosophy, Questions-First hierarchy, 10-Second Rule (`<10s` cognitive triage loop), Honest Measurement (`F1–F10` Anti-Deception Contracts), and zero-dependency Python implementation choices across **Windows NT**, **Linux**, and **macOS (`darwin`)**.
+## System Overview
+
+`pmfleet` is the multi-host (`10` to `100,000+` hosts) companion to [`pmhost`](../pmhost), built on the same observability philosophy, Questions-First hierarchy, 10-Second Rule (`<10s` cognitive triage loop), Honest Measurement (`F1–F10` Anti-Deception Contracts), and zero-dependency Python implementation choices across **Windows NT**, **Linux**, and **macOS (`darwin`)**.
+
+It operates a cardinality-bounded two-plane telemetry architecture: **Plane A** aggregates continuous low-cardinality SLIs, `uint64` 64-minute bitmaps (`[pmfleet/sketches.py:push_minute_bit]`), Roaring-style cohort bitsets (`[pmfleet/sketches.py:CohortBitmapIndex]`), and associative `t-digest` quantile sketches (`[pmfleet/sketches.py:TDigest]`), while **Plane B** (`[pmfleet/culprit_store.py:CulpritStore]`, `[pmfleet/edge_bridge.py:fetch_edge_pmhost_safe]`) captures top-K culprit processes/sockets on degraded minutes and proxies on-demand single-host diagnostics.
 
 - **Design Brief & Product Requirements Document (PRD):** [`docs/PMFLEET_DESIGN_BRIEF_AND_PRD.md`](docs/PMFLEET_DESIGN_BRIEF_AND_PRD.md)
+
+---
+
+## Subdirectories & System Boundaries
+
+- [`./pmfleet/README.md`](./pmfleet/README.md) — Core Tri-OS fleet telemetry engine, streaming `TDigest` and `CohortBitmapIndex` sketches, expected-host `FleetRegistry` and Six-Lens holistic health evaluator, Plane B `CulpritStore`, single-pass G-test and directional TCP attribution engine, macOS Mach/`sysctl` collector, SSRF/HMAC edge bridge, OpenMetrics Stream A exporter, and dual-app 4K HTTP server (`/` and `/slo`).
+- [`./grafana/README.md`](./grafana/README.md) — Dashboards-as-Code generator, static 24-column/F1–F10 CI linter, and VictoriaMetrics/Prometheus recording and multi-window alert rule generator for the 4K 16:9 Fleet Cockpit.
 
 ---
 
@@ -11,7 +22,7 @@
 1. **The Fleet 10-Second Rule (`<10s` Triage Loop):**
    - **Seconds `0–3` (Band 1 — Detection, Blast Radius & Dark-Host Integrity):** Displays the Two-Tier Good-Minute SLO (**Continuous Host-Minute Yield %** + **Binary Good Cohort-Minute Gate**), multi-window error-budget burn rate, and explicit 6-bucket **Dark-Host Accounting** (`N_expected = Fresh Healthy + Fresh Breaching + Stale (>30s) + Dark (Unexpected Silence) + Maintenance`).
    - **Seconds `3–7` (Bands 2–8 — Shape Classification, Common-Factor Attribution & Domain Localization):** Neutral Slate Cause Hypothesis Card (`Contract F9`), Single-Pass **Common-Factor Risk-Ratio & G-Test Slicer (`F-SLI-B4`)**, **Directional TCP VIP Correlator** (*Host vs. Rack vs. Remote VIP*), **Sibling Robust Z-Score Drift Detector**, and 4-tier `P50 / P95 / P99 / Max` percentile ribbons with locked y-axes and `▲ OVERFLOW` badges.
-   - **Seconds `7–10` (Band 9 — Actionable Worst-Offenders Leaderboard & 1-Click `host_stats` Handoff):** Ranks offending hosts with their same-minute culprit process/socket (`F-SLI-B2`) and provides both an **inline 50% slide-over `host_stats` drawer (`Space` / `j` / `k`)** and a **1-click full-screen deep link (`Enter`)** to `http://127.0.0.1:8765/slo?host=<fqdn>&window=300&focus=<band>`.
+   - **Seconds `7–10` (Band 9 — Actionable Worst-Offenders Leaderboard & 1-Click `pmhost` Handoff):** Ranks offending hosts with their same-minute culprit process/socket (`F-SLI-B2`) and provides both an **inline 50% slide-over `pmhost` drawer (`Space` / `j` / `k`)** and a **1-click full-screen deep link (`Enter`)** to `http://127.0.0.1:8765/slo?host=<fqdn>&window=300&focus=<band>`.
 
 2. **Two Companion 4K 16:9 Web UIs in One Process:**
    - **App 1 (`http://127.0.0.1:8775/`):** Glanceable 7-Module Fleet Pill Bar + 3-Across Widescreen Diagnostic Popover Flyouts + Fleet PCP `-T` Metric Inspector.
@@ -24,6 +35,26 @@
 
 4. **Product Backlog — Holistic "Now and Future Risk" Health (Six Lenses, `F-BL-POSTURE-1..5`):**
    - Extends live **Lens 1 (Resource Impact: "What hurts now")** with the five leading **Exposure & Posture Lenses ("What hurts next")** from *"Host and Platform Health: Impact, not utilisation"*: **Lens 2 Software Currency** (`Current · Lagging · End of life`), **Lens 3 Patch & Security Currency** (`Patched · Exposed · Critically exposed` — *"a patch counts only when it is running"*, CISA KEV, ASD Essential Eight), **Lens 4 Configuration Posture** (`Sound · Fragile · Hazardous`), **Lens 5 Security & Defensiveness** (`Hardened · Baseline · Weak`), and **Lens 6 Observability Posture** (`Diagnosable · Partial · Blind`), composed via the 5-tier **Holistic Verdict Ladder** (`Unknown → Unhealthy → At risk → Watch → Healthy`).
+
+---
+
+## Global Invariants
+
+- **Expected-Host Denominator & Dark-Host Integrity (Contracts F1, F2, F5):** All fleet health, yield, and quorum calculations (`[pmfleet/registry.py:FleetRegistry.evaluate_cohort_accounting]`, `[grafana/fleet_slo_rules.py:RULES_YAML]`) divide by active expected inventory `N_expected` (`MAINTENANCE` excluded) and never by `count(up == 1)` alone. Any cohort with `n_dark + n_stale > 0` cannot evaluate to `OK`, and `n_reporting_fresh / n_active_expected < 0.80` (`[pmfleet/registry.py:QUORUM_MIN_FRACTION]`) trips the telemetry quorum interlock (`UNKNOWN`).
+- **Zero-Fill Prohibition (Contract F1):** Neither the Python telemetry engine nor the Grafana dashboard (`[grafana/generate_fleet_dashboard.py:lint_fleet_dashboard]`) permits `vector(0)` fallback expressions on stall, saturation, or error series.
+- **Exact Small-Cohort Quantiles & Associative Sketch Merging (Contract F4):** `[pmfleet/sketches.py:TDigest]` preserves exact unmerged sample points when sample count $\le 256$ (`exact_threshold`) and all weights equal `1.0`, and merges associatively across cohorts without averaging percentiles.
+- **Six-Lens Holistic Verdict Precedence & Confidence Caps:** `[pmfleet/registry.py:HostInventoryRecord.holistic_verdict]` evaluates `Unknown` $\to$ `Maintenance` $\to$ `Unhealthy` $\to$ `At risk` $\to$ `Watch` $\to$ `Healthy` in strict top-to-bottom order, amplifying `Lens 1 = Degraded` + `Lens 4 = Hazardous` to `Impaired` (`Unhealthy`) and capping confidence at `Low` on `Lens 6 = Blind` or `Medium` on `Partial` / modelled PSI (`not psi_native`).
+- **Transport RTT Exclusion from Host Health Failure (Contract F8):** Passive TCP `srtt_ms` is excluded from host transport SLI failure (`[pmfleet/fleet_collector.py:FleetTelemetryCollector._record_fleet_tick]`) and used strictly for directional topological attribution (`[pmfleet/attribution_engine.py:correlate_directional_tcp_topology]`).
+- **End-to-End Boundary Security:** `[pmfleet/web_server.py:FleetRequestHandler._host_allowed]` enforces a `Host`-header allowlist against DNS rebinding; `[pmfleet/edge_bridge.py:fetch_edge_pmhost_safe]` enforces pre-registered `http`/`https` host lookup and fixed `/api/stats?window=<int>` path against SSRF; `[pmfleet/edge_bridge.py:verify_fleet_signature]` enforces constant-time HMAC-SHA256 verification within a `300s` replay window; `[pmfleet/registry.py:FleetRegistry.ingest_edge_heartbeat]` rejects conflicting `machine_id` spoofing with `409 Conflict`; and `[pmfleet/web_server.py:sanitize_edge_string]` / `[pmfleet/ui/index.html:escapeHtml]` neutralize untrusted process/socket strings against XSS.
+
+---
+
+## Global Side Effects
+
+- **In-Memory & Optional SQLite WAL State:** Importing `[pmfleet/web_server.py:_COLLECTOR]` or instantiating `[pmfleet/fleet_collector.py:FleetTelemetryCollector.__init__]` seeds 48 tri-OS inventory hosts in memory and populates an in-memory `CulpritStore` LRU ring buffer (`db_path=None` by default; opens a persistent SQLite WAL database when `db_path` is passed to `[pmfleet/culprit_store.py:CulpritStore.__init__]`) to store bounded Plane B culprit envelopes.
+- **Background Daemon Sampler & HTTP Listener:** Running `[pmfleet/web_server.py:main]` (`python -m pmfleet`) spawns the `pmfleet-sampler` daemon thread (`[pmfleet/fleet_collector.py:FleetTelemetryCollector.start_sampler]`) and binds `ResilientFleetHTTPServer` on `127.0.0.1:8775` (configurable via `--host` and `--port`).
+- **Platform Native Calls & Edge Network I/O:** On macOS (`sys.platform == "darwin"`), `[pmfleet/darwin_collector.py:DarwinHostTelemetryCollector.__init__]` loads `/usr/lib/libSystem.B.dylib` via `ctypes.CDLL`. Live single-host drawer inspection (`/api/fleet/host/<host_id>/live`) initiates outbound HTTP/HTTPS connections to registered `pmhost` edge endpoints via `[pmfleet/edge_bridge.py:fetch_edge_pmhost_safe]`.
+- **Artifact Generation:** Executing `[grafana/generate_fleet_dashboard.py:main]` and `[grafana/fleet_slo_rules.py:write_rules_yaml]` writes `grafana/pmfleet_tri_os_slo_and_blast_radius_dashboard.json` and `grafana/pmfleet_slo_recording_and_alert_rules.yml` to disk.
 
 ---
 
@@ -43,8 +74,12 @@ python grafana/generate_fleet_dashboard.py
 python grafana/fleet_slo_rules.py
 ```
 
-### 3. Run the Unit Test & Playwright E2E Verification Suites
-```powershell
+---
+
+## System Verification
+
+```bash
 python -m unittest discover -s tests -p "test_*.py" -v
 python tests/validate_fleet_ui.py
+python grafana/generate_fleet_dashboard.py
 ```

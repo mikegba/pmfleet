@@ -32,7 +32,7 @@ class HostInventoryRecord:
     kernel_version: str = ""
     edr_agent: str = "Defender_4.18"
     fltmgr_driver: str = "none"
-    host_stats_url: str = ""
+    pmhost_url: str = ""
     owner: str = "platform-sre"
 
     # Maintenance & lifecycle state (Contract F3 / F8)

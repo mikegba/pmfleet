@@ -190,7 +190,7 @@ class FleetTelemetryCollector:
                     kernel_version=kern,
                     edr_agent=eff_edr,
                     fltmgr_driver=eff_flt,
-                    host_stats_url=f"http://127.0.0.1:8765/slo?host={fqdn}",
+                    pmhost_url=f"http://127.0.0.1:8765/slo?host={fqdn}",
                     owner=f"team-{role}",
                     psi_native=(os_k == "linux"),
                     tcp_telemetry_source=(
@@ -473,7 +473,7 @@ class FleetTelemetryCollector:
                     kernel_version=orig.kernel_version,
                     edr_agent=orig.edr_agent,
                     fltmgr_driver=orig.fltmgr_driver,
-                    host_stats_url=orig.host_stats_url,
+                    pmhost_url=orig.pmhost_url,
                     owner=orig.owner,
                     maintenance_until=orig.maintenance_until,
                     maintenance_reason=orig.maintenance_reason,
@@ -647,7 +647,7 @@ class FleetTelemetryCollector:
                             round(now - h.last_sample_ts, 1) if h.last_sample_ts else None
                         ),
                         "last_gasp": h.last_gasp_snapshot,
-                        "host_stats_url": h.host_stats_url,
+                        "pmhost_url": h.pmhost_url,
                     }
                     for h in dark_or_stale_hosts
                 ],

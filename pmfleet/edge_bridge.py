@@ -68,12 +68,12 @@ class EdgeNodeCircuitBreaker:
         return False
 
 
-def fetch_edge_host_stats_safe(
+def fetch_edge_pmhost_safe(
     registered_base_url: str,
     window_sec: int = 60,
     timeout_sec: float = 1.5,
 ) -> Tuple[Optional[Dict[str, object]], Optional[str]]:
-    """SSRF-safe edge read: connects only to a pre-registered host_stats endpoint and fixed `/api/stats` path."""
+    """SSRF-safe edge read: connects only to a pre-registered pmhost endpoint and fixed `/api/stats` path."""
     parsed = urlparse(registered_base_url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         return None, "invalid_registered_url"
