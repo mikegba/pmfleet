@@ -285,42 +285,37 @@ flowchart TB
 
 ```text
 pmfleet/
-├── pmfleet.py                      # CLI entry point (--role={standalone,relay,global}, --state-file, --registry, --port)
-├── fleet_collector.py              # OS-independent fleet aggregation engine (_record_fleet_tick / view_fleet_snapshot)
-├── attribution_engine.py           # Single-pass Common-Factor Risk-Ratio / G-test slicer & Directional TCP VIP correlator
-├── edge_bridge.py                  # Contained non-blocking edge poller & push receiver (machineid/hostname/boot_id verified)
-├── vm_bridge.py                    # Contained VictoriaMetrics remote-write & MetricsQL query bridge
-├── sketches.py                     # Zero-dependency streaming t-digest, exact quantiles, Roaring Bitmaps & uint64 SLI bitmasks
-├── registry.py                     # Expected inventory (N_expected), maintenance token tracker, cohort tagger & circuit breakers
-├── culprit_store.py                # Bounded SQLite WAL + in-memory LRU ring for conditional Top-K process/socket envelopes
-├── web_server.py                   # Hardened ThreadingHTTPServer (Host guard, CSP, mTLS/HMAC auth, SSRF proxy guard, html.escape)
-├── collectors/                     # Deployable zero-dependency edge collectors (shared contract with pmhost)
-│   ├── collector.py                # Edge 1.0s engine + /api/stats?mode=fleet_summary & culprit envelope emitter
-│   ├── windows_collector.py        # Win32 / IP Helper ESTATS / PDH ctypes backend
-│   ├── linux_collector.py          # Linux /proc, /sys, PSI, Netlink INET_DIAG backend
-│   ├── darwin_collector.py         # NEW: macOS Mach / sysctl / libproc / IOKit ctypes backend
-│   └── pcp_bridge.py               # Local pmproxy enrichment (pmda_windows, pmda_etw, pmdalinux, pmdadarwin, pmdasockets)
-├── static/
-│   ├── index.html                  # App 1 (/) Pill Bar + 3-Across Flyouts & App 2 (/slo) 4K 16:9 9-Band Cockpit
-│   ├── tailwind-local.css          # Offline pre-compiled Tailwind CSS bundle (zero CDN dependencies)
-│   └── app.js                      # High-frame-rate uPlot/Canvas percentile ribbons, Roaring facet bar & pmhost drawer
+├── pmfleet/
+│   ├── __init__.py                 # Public package exports (__all__)
+│   ├── __main__.py                 # CLI entry point (python -m pmfleet)
+│   ├── fleet_collector.py          # OS-independent fleet aggregation engine (_record_fleet_tick / view_fleet_snapshot / build_posture_review_report)
+│   ├── attribution_engine.py       # Single-pass Common-Factor Risk-Ratio / G-test slicer, Directional TCP VIP correlator & ESXi/K8s cross-layer joins
+│   ├── edge_bridge.py              # Contained non-blocking edge poller & push receiver (HMAC-SHA256, EdgeNodeCircuitBreaker, SSRF guard)
+│   ├── vm_bridge.py                # Contained OpenMetrics Stream A exporter (accounting, yield, quantiles, pmfleet_exposure_hosts)
+│   ├── sketches.py                 # Zero-dependency streaming TDigest, exact quantiles, CohortBitmapIndex & uint64 SLI bitmasks
+│   ├── registry.py                 # Expected inventory (N_expected), 6-state accounting, machine_id anti-spoofing & Six-Lens holistic_verdict
+│   ├── culprit_store.py            # Bounded SQLite WAL (default_culprit_db_path) + in-memory LRU ring for Plane B culprit envelopes
+│   ├── darwin_collector.py         # macOS Mach host_statistics64, 64-bit sysctlbyname, APFS os.statvfs & synthetic PSI proxy
+│   ├── web_server.py               # Hardened ResilientFleetHTTPServer (Host guard, CSP, RBAC KEV redaction, SSRF proxy, html.escape)
+│   └── ui/
+│       ├── index.html              # App 1 (/) 7-Module Fleet Pill Bar + Estate Exposure Strip + 3-Across Popover Flyouts
+│       ├── slo.html                # App 2 (/slo) 4K 16:9 9-Band Fleet SLO Cockpit + Inline 50% pmhost Slide-Over Drawer
+│       ├── posture.html            # App 3 (/posture) 4K 16:9 Weekly Posture Review & Six-Lens Exposure Cockpit (Panels P1..P4 + ESXi/K8s)
+│       └── tailwind.css            # Offline pre-compiled Tailwind CSS bundle (zero CDN dependencies)
 ├── grafana/
-│   ├── generate_fleet_dashboard.py # Dashboards-as-Code generator for 4K 16:9 Fleet SLO & Cohort Dashboards
-│   ├── fleet_slo_rules.py          # MetricsQL recording & alerting rules for F-SLI-A1..A7 and F-SLI-B1..B4
-│   ├── windows_fleet_rules.py      # Fleet-level Windows/ETW aggregation rules (DPC/ISR storms, pool exhaustion)
-│   ├── linux_fleet_rules.py        # Fleet-level Linux PSI, OOM-kill, & TCP retransmit rules
-│   ├── darwin_fleet_rules.py       # Fleet-level macOS VM compressor, memorystatus pressure, & IOKit await rules
-│   └── validate_dashboards.py      # Static CI linter (24-col grid, fixed y-axes, F1-F10 anti-deception, dataLinks)
+│   ├── generate_fleet_dashboard.py # Dashboards-as-Code generator & static 24-col / F1-F10 CI linter (16 panels across 4 rows)
+│   ├── fleet_slo_rules.py          # VictoriaMetrics / Prometheus recording & alerting rules (F-SLI-A1..A7, F-SLI-B1..B4 & Six-Lens Exposure)
+│   ├── pmfleet_tri_os_slo_and_blast_radius_dashboard.json
+│   └── pmfleet_slo_recording_and_alert_rules.yml
 └── tests/
     ├── test_sketches_and_bitmaps.py
     ├── test_fleet_slo_and_attribution.py
     ├── test_darwin_collector.py
     ├── test_security_boundaries.py
-    └── playwright/
-        └── test_fleet_ui.spec.js   # Headless Playwright gate across 10, 1k, and 100k synthetic host fixtures
+    └── validate_fleet_ui.py        # Headless 4K Playwright E2E gate across /, /slo, and /posture
 ```
 
-**Hardened Security Invariants (`web_server.py` & `edge_bridge.py`):**
+**Security Invariants (`web_server.py` & `edge_bridge.py`):**
 - **DNS Rebinding Guard:** Strict `Host`-header allowlist validation (`403 Forbidden` on mismatch).
 - **Offline Assets & Strict CSP:** `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'`.
 - **Host Identity Pinning (`machine_id` + `hostname` + `os_kind` + `boot_id`):** Prevents DHCP IP reassignment from corrupting another host's SLO ledger (`IDENTITY_MISMATCH` quarantine).
@@ -349,7 +344,7 @@ To support **Windows, Linux, and macOS** (Apple Silicon `arm64` and Intel `x86_6
 
 ---
 
-## 7. Product Backlog: Holistic "Now and Future Risk" Health (Lenses 2–6 Exposure & Posture Assessment)
+## 7. Holistic "Now and Future Risk" Health (Lenses 2–6 Exposure & Posture Assessment — Implemented)
 
 * **Reference:** Mike Gigante, *"Host and Platform Health: Impact, not utilisation — Part 1: A multi-lens assessment · Part 2: Dashboard design and layout"* (`Host_and_Platform_Health.pptx`, Nov 2026).
 
@@ -370,18 +365,18 @@ To support **Windows, Linux, and macOS** (Apple Silicon `arm64` and Intel `x86_6
 +--------------------------------------------+  +--------------------------------------------+  +--------------------------------------------+
 ```
 
-Both `pmhost` (single-host) and `pmfleet` (10 to 100,000+ hosts) separate **what hurts workloads right now** (**Lens 1: Resource Impact**) from **what hurts next** (**Lenses 2–6: Exposure & Posture**). A single blended "health score" is forbidden because it hides whether a host or cohort is actively burning customer SLOs today (`Unhealthy`) or is currently unimpaired but fragile, unpatched, out-of-support, or blind (`At risk`).
+Both `pmhost` (single-host) and `pmfleet` (10 to 100,000+ hosts) separate **what hurts workloads right now** (**Lens 1: Resource Impact**) from **what hurts next** (**Lenses 2–6: Exposure & Posture**). A single blended "health score" is forbidden because it hides whether a host or cohort is actively depleting customer SLO error budgets today (`Unhealthy`) or is currently unimpaired but fragile, unpatched, out-of-support, or blind (`At risk`).
 
 ### 7.1 The Six-Lens Holistic Health Architecture Across `pmhost` and `pmfleet`
 
 | Lens | Core Operational Question | Named Ladder (Best $\to$ Middle $\to$ Worst) | Edge Evaluation (`pmhost`) | Fleet Aggregation & Estate View (`pmfleet`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. Resource Impact** *(Hurts Now — Live)* | *"Are workloads losing time, throughput or correctness?"* | `Unimpaired` · `Degraded` · `Impaired` · `Failing` | `1.0s` live sampling; `60s` Good-Minute evaluation (`SLI-A4..A7`). | Real-time (`10s–60s`) `F-SLI-A4..A7` Host-Minute Yield, `P50/P95/P99/Max` ribbons, & Worst-$K$ live triage. |
-| **2. Software Currency** *(Hurts Next — Backlog)* | *"Is every layer on a line its maintainer still fixes?"* | `Current` · `Lagging` · `End of life` | Low-frequency scan (`1h–24h`): OS release, minor/SP level, kernel track (`HWE`/GA), & static/vendored binaries vs. EOL catalog. | Fleet EOL Horizon Matrix: hosts by OS/kernel/runtime line & days-to-EOS countdown (e.g., Ubuntu HWE, Windows Server 2016/2019, RHEL 9, K8s, vSphere). |
-| **3. Patch & Security Currency** *(Hurts Next — Backlog)* | *"Are known fixes installed, and actually running?"* | `Patched` · `Exposed` · `Critically exposed` | Low-frequency scan (`15m–6h`): pending updates, **installed-but-not-loaded** (reboot pending or deleted `.so`/DLLs mapped in `/proc/<pid>/maps`), CISA KEV match, & patch latency. | Fleet KEV & ASD Essential Eight Compliance (`48h` KEV/internet-facing, `2w` internet-facing, `1m` internal) + Fleet Patch Latency distribution (`P50/P90/P99` days from advisory to fix running in memory). |
-| **4. Configuration Posture** *(Hurts Next — Backlog)* | *"Will configuration make the next fault worse?"* | `Sound` · `Fragile` · `Hazardous` | Low-frequency scan (`15m–1h`): audits dirty-page %, THP sync defrag, hard cgroup CPU quotas, small listen backlogs, small NIC rings, missing swap/OOM policy, & `psi=0`. | Fleet Hazardous-Setting Inventory grouped by rule, owner, and the exact **Lens 1 impact signal** each setting amplifies. |
-| **5. Security & Defensiveness** *(Hurts Next — Backlog)* | *"Hard to compromise? Does it contain damage?"* | `Hardened` · `Baseline` · `Weak` | Low-frequency scan (`1h–24h`): CIS/STIG baseline, approved listeners vs. live socket table, default-deny firewall, MAC (`SELinux`/`AppArmor`/VBS), EDR liveness, & per-service cgroup/Job Object blast-radius limits. | Fleet Baseline Drift & Uncontained-Service Matrix (highlighting hosts where a single un-sandboxed service can cause host-wide Lens 1 starvation). |
-| **6. Observability Posture** *(Hurts Next — Partially Live, Backlog to Complete)* | *"Would we detect, attribute and explain an impact?"* | `Diagnosable` · `Partial` · `Blind` | Evaluates **Detected** (`psi=1` + 6 domains), **Attributed** (per-cgroup/PID/socket ESTATS/`tcp_info`), & **Explained** (`systemd` journal / Windows Event IDs `2004, 129, 153, 4231, 1000, 1002, 6008` + `pmlogger` archive). | Fleet Observability Coverage Matrix (`hosts × signal`) + Common-Factor blind-spot correlation. |
+| **1. Resource Impact** *(Hurts Now — Implemented)* | *"Are workloads losing time, throughput or correctness?"* | `Unimpaired` · `Degraded` · `Impaired` · `Failing` | `1.0s` live sampling; `60s` Good-Minute evaluation (`SLI-A4..A7`). | Real-time (`10s–60s`) `F-SLI-A4..A7` Host-Minute Yield, `P50/P95/P99/Max` ribbons, & Worst-$K$ live triage. |
+| **2. Software Currency** *(Hurts Next — Implemented)* | *"Is every layer on a line its maintainer still fixes?"* | `Current` · `Lagging` · `End of life` | Low-frequency TTL-cached scan (`900s` in `posture_collector.py`): OS release, kernel track, & runtime vs. `OS_LIFECYCLE_CATALOG`. | Fleet EOL Horizon Matrix (`panel_p1_software_cliff`): hosts by OS/kernel/runtime line & days-to-EOS countdown. |
+| **3. Patch & Security Currency** *(Hurts Next — Implemented)* | *"Are known fixes installed, and actually running?"* | `Patched` · `Exposed` · `Critically exposed` | Low-frequency TTL-cached scan (`900s`): pending updates, **installed-but-not-loaded** (reboot pending or deleted `.so` mapped in `/proc/self/maps`), CISA KEV match, & patch latency. | Fleet KEV & ASD Essential Eight Compliance (`48h` KEV, `14d` standard, `30d` critical) + Fleet Patch Latency distribution (`P50/P95/P99` days via `TDigest` in `panel_p2_patch_and_kev`). |
+| **4. Configuration Posture** *(Hurts Next — Implemented)* | *"Will configuration make the next fault worse?"* | `Sound` · `Fragile` · `Hazardous` | Evaluates dirty-page %, `net.core.somaxconn`, missing swap/commit headroom, & `psi=0` (`evaluate_configuration_posture`). | Fleet Hazardous-Setting Inventory (`panel_p3_config_posture`) grouped by rule, owner, and the exact **Lens 1 impact signal** each setting amplifies. |
+| **5. Security & Defensiveness** *(Hurts Next — Implemented)* | *"Hard to compromise? Does it contain damage?"* | `Hardened` · `Baseline` · `Weak` | Cross-checks external `LISTEN` sockets against `DEFAULT_APPROVED_LISTEN_PORTS` and CIS controls (`evaluate_security_posture`). | Fleet Security Containment Summary (`panel_p4_security_containment`) & RBAC-protected failed-control leaderboard. |
+| **6. Observability Posture** *(Hurts Next — Implemented)* | *"Would we detect, attribute and explain an impact?"* | `Diagnosable` · `Partial` · `Blind` | Evaluates **Detected** (`SLI-B1` + `psi_measured`), **Attributed** (`SLI-B2`, `SLI-B3`), & **Explained** (`events_timeline` in `evaluate_observability_posture`). | Fleet Observability Coverage Matrix (`panel_p5_observability_matrix`) + confidence cap enforcement. |
 
 ---
 
@@ -404,45 +399,42 @@ Every host in `pmhost` and `pmfleet` computes a deterministic **5-Tier Holistic 
 
 ---
 
-### 7.3 `pmfleet` Backlog Items for Holistic Posture (`F-BL-POSTURE-1..5`)
+### 7.3 `pmfleet` Holistic Posture Capabilities (`F-BL-POSTURE-1..5` — Implemented)
 
-1. **`F-BL-POSTURE-1`: Low-Overhead Daily/Hourly Posture Frame (`Plane C` Slow-Moving Telemetry):**
-   - Because posture changes over hours or days rather than seconds, edge collectors emit a separate compact **`posture_envelope`** (`<= 2 KB/host`) every `1h` (or immediately upon package install, kernel/service restart, or `sysctl` change) containing the host's Lens 2–6 ladder states, OS/kernel EOL dates, pending/unloaded patch counts, CISA KEV match count, failed CIS/configuration rule IDs, and owner tag.
+1. **`F-BL-POSTURE-1`: Posture Frame (`Plane C` Slow-Moving Telemetry):**
+   - Because posture changes over hours or days rather than seconds, edge collectors emit a separate compact **`posture_envelope`** (`<= 2 KB/host`, `schema: "pmhost.plane_c.v1"`) containing the host's Lens 2–6 ladder states (validated against `VALID_LENS_STATES`), OS/kernel EOL dates, pending/unloaded patch counts, CISA KEV match count, failed CIS/configuration rule IDs, and owner tag.
    - Zero impact on `Plane A`'s 10s–60s live TSDB cardinality budget.
 2. **`F-BL-POSTURE-2`: Estate Exposure Strip in `pmfleet` (`/slo` & `/` Control Tower — `Slide 37`):**
-   - Add an **Exposure Counts Strip with 30-Day Sparklines** to `pmfleet` showing the exact count and percentage of fleet hosts at the worst/middle rungs of Lenses 2–6 (`End of life`, `Critically exposed / KEV open`, `Reboot / Service Restart Pending`, `Hazardous Config`, `Weak Security`, `Blind / Partial Observability`).
-   - Clicking any exposure counter filters the fleet cohort in `<100ms` to the affected hosts and their assigned owners.
-3. **`F-BL-POSTURE-3`: Dedicated Weekly Posture & Lifecycle Review View (`/posture` & Grafana Posture Dashboard — `Slide 40`):**
-   - Built at `1-day` resolution for weekly engineering, security, and capacity reviews (rather than 3 AM watch-standing):
-     - **Panel P1 (Software Currency Cliff):** Hosts grouped by OS/kernel/runtime line vs. days to End of Support (`Dec 2026 Ubuntu HWE`, `Jan 2027 Windows Server 2016`, `Feb 2027 K8s 1.35`, `May 2027 RHEL 9`, `Oct 2027 vSphere 8`), plus static/vendored binary drift.
-     - **Panel P2 (Patch Currency, "Installed vs. Running" & ASD Essential Eight):** Hosts with open CISA KEV vulnerabilities (target: `0`), hosts with security updates installed on disk but **not yet loaded in memory** (pending reboot or daemons mapping deleted libraries), and **Patch Latency** (`P50 / P90 / P99` time from advisory to running fix) against Essential Eight `48h` / `2w` / `1m` clocks.
+   - Renders the **Estate Exposure Strip** across `pmfleet` (`/` and `/slo`) and Grafana (`pmfleet_exposure_hosts` panels `9.1..9.4`) showing the exact count of fleet hosts at the worst/middle rungs of Lenses 2–6 (`End of life`, `Critically exposed / KEV open`, `Reboot / Service Restart Pending`, `Hazardous Config`, `Weak Security`, `Blind / Partial Observability`).
+   - Clicking any exposure counter filters the fleet cohort in `<100ms` via multi-tag Roaring Bitmaps (`CohortBitmapIndex.set_dynamic_tags`) to the affected hosts and their assigned owners.
+3. **`F-BL-POSTURE-3`: Dedicated Weekly Posture & Lifecycle Review View (`/posture` & `/api/fleet/posture` — `Slide 40`):**
+   - Built for weekly engineering, security, and capacity reviews (`pmfleet/ui/posture.html` and `FleetTelemetryCollector.build_posture_review_report`):
+     - **Panel P1 (Software Currency Cliff):** Hosts grouped by OS/kernel/runtime line vs. days to End of Support.
+     - **Panel P2 (Patch Currency, "Installed vs. Running" & ASD Essential Eight):** Hosts with open CISA KEV vulnerabilities (target: `0`), hosts with security updates installed on disk but **not yet loaded in memory** (pending reboot or daemons mapping deleted libraries), and **Patch Latency** (`P50 / P95 / P99` days from advisory to running fix).
      - **Panel P3 (Hazardous Configuration Leaderboard):** Hosts with `Hazardous` or `Fragile` settings grouped by rule, owner, and the Lens 1 impact signal they amplify.
-     - **Panel P4 (Security & Blast-Radius Containment):** Hosts failing critical CIS/STIG controls, running unapproved listeners, or lacking per-service cgroup/Job Object resource limits.
-     - **Panel P5 (Observability Coverage Matrix):** Fleet `hosts × signal` completeness matrix (`PSI enabled`, `per-cgroup attribution`, `per-socket ESTATS/tcp_info`, `systemd/EventLog timeline`, `pmlogger retention`).
+     - **Panel P4 (Security & Blast-Radius Containment):** Hosts failing critical CIS controls or running unapproved listeners.
+     - **Panel P5 (Observability Coverage Matrix):** Fleet completeness matrix (`native_psi_hosts`, `modelled_psi_hosts`, `diagnosable_hosts`, `partial_or_blind_hosts`).
 4. **`F-BL-POSTURE-4`: Cross-Layer Virtualization & Kubernetes Joins (`Slide 22` & `Slide 23`):**
-   - Join guest Linux/Windows VMs to their underlying VMware ESXi host/cluster via **VM Instance UUID** (`cpu.ready.summation`, `cpu.costop.summation`, `mem.vmmemctl` ballooning, `mem.swapinRate`, `disk.kernelLatency`, and snapshot chain age $> 72\text{h}$) so hypervisor contention is never misdiagnosed as a guest OS fault.
-   - Join Kubernetes pods/containers to node `pmcd` DaemonSets (Container PSI, `cgroup.cpusched.throttled` period ratio, `OOMKilled`, kubelet relist latency, and `etcd` fsync `P99 > 10ms`).
+   - Joins fresh guest Linux/Windows VMs to their underlying VMware ESXi host/cluster (`correlate_cross_layer_infrastructure` in `attribution_engine.py`: `esxi_cpu_ready_pct`, `esxi_balloon_mb`, `vm_snapshot_age_hours > 72h`) so hypervisor contention is never misdiagnosed as a guest OS fault, while excluding `DARK`/`STALE` hosts from producing false `NOMINAL` hypervisor verdicts.
+   - Joins Kubernetes nodes (`k8s_cluster`, `k8s_cgroup_throttled_pct >= 25%`) to highlight container CFS quota throttling vs. host CPU saturation.
 5. **`F-BL-POSTURE-5`: KEV & Vulnerability Target-List Access Control (`Slide 40` Security Guardrail):**
    - *"A ranked list of hosts with known-exploited vulnerabilities is an attacker's target list."*
-   - `pmfleet` enforces strict RBAC on Lens 3/5 host-level vulnerability details: unauthenticated NOC wallboards and general estate views display **aggregate cohort exposure counts and sparklines only**, while host-level KEV/CVE and failed security-control tables require authenticated owner/security-role credentials (`mTLS` client cert or signed session token) and are excluded from public wallboard mode.
+   - `pmfleet` enforces strict constant-time RBAC (`verify_rbac_token` on `X-PMFleet-RBAC-Token` / `Authorization: Bearer` and `?wallboard=1` override) on Lens 3/4/5 host-level vulnerability details: unauthenticated NOC wallboards display **aggregate cohort exposure counts only**, while host-level KEV/CVE IDs, failed security controls, and vulnerable target `host_id`s are redacted unless authenticated.
 
 ---
 
-## 8. Phased Implementation Roadmap (Gated & Tidy-First)
+## 8. Phased Implementation Roadmap (Completed Gates 1–5)
 
-When ready to transition from PRD to execution, `pmfleet` is structured for gated delivery with adversarial reviews at every gate:
+All five gates of the `pmfleet` program have been implemented and verified via unit tests, static Grafana linters, and 4K Playwright E2E suites:
 
-1. **Gate 1 — Core Fleet Engine, Sketches, Bitmaps & Honest Accounting (`F1–F10`):**
-   - Scaffold `pmfleet` repository (`fleet_collector.py`, `sketches.py`, `registry.py`, `culprit_store.py`, `attribution_engine.py`).
-   - Implement Two-Tier Good-Minute SLI math (`F-SLI-A1..A7`, `F-SLI-B1..B4`), `N_expected` Dark-Host Accounting, 30s Staleness Interlock, Roaring Bitmap cohort indexing, and streaming `t-digest` quantiles.
-2. **Gate 2 — Tri-OS Edge Collectors & macOS (`darwin_collector.py` + `pmdadarwin`) Integration:**
-   - Implement `darwin_collector.py` using Mach/`sysctl`/`libproc`/IOKit `ctypes` bindings plus `pcp_bridge.py` `pmdadarwin` support.
-   - Add `/api/stats?mode=fleet_summary` and conditional Top-$K$ culprit envelope emission across `windows_collector.py`, `linux_collector.py`, and `darwin_collector.py`.
-3. **Gate 3 — Dual Web UIs (`/` Control Tower Pill+Flyouts & `/slo` 4K 16:9 9-Band Cockpit) + `pmhost` Drill-Down:**
-   - Build `web_server.py` (strict `Host` guard, CSP, mTLS/HMAC auth, SSRF-safe live edge proxy) and `static/` UI (`uPlot`/Canvas 4-tier percentile ribbons, fixed y-axes with `▲ OVERFLOW` badges, Neutral Cause Hypothesis card, inline 50% `pmhost` slide-over drawer, and deterministic deep-link URL contract).
-4. **Gate 4 — Dashboards-as-Code Grafana Suite, CI Linter & Multi-Scale Playwright Verification:**
-   - Build `grafana/generate_fleet_dashboard.py`, `fleet_slo_rules.py`, OS rules (`windows`, `linux`, `darwin`), and `validate_dashboards.py`.
-   - Verify end-to-end with deterministic synthetic fixtures (`fleet_10`, `fleet_1k`, `fleet_100k`) and headless Playwright tests asserting `<100ms` cohort filtering, zero console/CSP errors, and full `F1–F10` anti-deception compliance.
-5. **Gate 5 (Backlog) — Holistic "Now and Future Risk" Posture Lenses 2–6 (`BL-POSTURE-1..6` & `F-BL-POSTURE-1..5`):**
-   - Implement low-frequency edge posture evaluators in `pmhost` (Software Currency EOL catalog, Patch Currency + "installed vs. running" memory/reboot check + CISA KEV + ASD Essential Eight latency, Configuration fault-amplification checks, Security/CIS/blast-radius checks, and unified event timeline).
-   - Add the 6-Lens Holistic Verdict Strip to `pmhost` and `pmfleet`, the `/posture` weekly review dashboard, cross-layer VMware/Kubernetes UUID joins, and RBAC wallboard redaction for host-level KEV lists.
+1. **Gate 1 (Completed) — Core Fleet Engine, Sketches, Bitmaps & Honest Accounting (`F1–F10`):**
+   - Implemented `fleet_collector.py`, `sketches.py`, `registry.py`, `culprit_store.py`, and `attribution_engine.py`.
+   - Verified Two-Tier Good-Minute SLI math (`F-SLI-A1..A7`, `F-SLI-B1..B4`), `N_expected` Dark-Host Accounting, 30s Staleness Interlock, Roaring Bitmap cohort indexing, and streaming `TDigest` quantiles.
+2. **Gate 2 (Completed) — Tri-OS Edge Collectors & macOS (`darwin_collector.py`) Integration:**
+   - Implemented `darwin_collector.py` using Mach `host_statistics64`, 64-bit `sysctlbyname`, and APFS-deduplicated `os.statvfs` `ctypes` bindings, plus live local `pmhost` (`:8765`) polling via `poll_local_pmhost_edge` and default SQLite WAL persistence in `CulpritStore`.
+3. **Gate 3 (Completed) — Three Companion Web UIs (`/`, `/slo`, and `/posture`) + `pmhost` Drill-Down:**
+   - Built `web_server.py` (strict `Host` guard, CSP, HMAC ingest auth, RBAC KEV redaction, SSRF-safe live edge proxy) and `pmfleet/ui/` (`index.html`, `slo.html`, `posture.html`, `tailwind.css`).
+4. **Gate 4 (Completed) — Dashboards-as-Code Grafana Suite, CI Linter & Multi-Scale Playwright Verification:**
+   - Built `grafana/generate_fleet_dashboard.py` (16 panels across 4 24-column rows), `fleet_slo_rules.py`, and `tests/validate_fleet_ui.py` (4K Playwright E2E gate across `/`, `/slo`, and `/posture`).
+5. **Gate 5 (Completed) — Holistic "Now and Future Risk" Posture Lenses 2–6 (`BL-POSTURE-1..6` & `F-BL-POSTURE-1..5`):**
+   - Implemented TTL-cached (`900s`) `pmhost/posture_collector.py`, `evaluate_holistic_verdict()` in `pmhost/pcp_catalog.py`, and `HostInventoryRecord.holistic_verdict()` in `pmfleet/registry.py`, plus Plane C posture ingestion, multi-tag posture bitmap filtering in `pmfleet`, the `/posture` Weekly Posture Review UI, cross-layer ESXi/Kubernetes joins, and RBAC wallboard redaction.

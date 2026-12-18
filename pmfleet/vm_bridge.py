@@ -55,4 +55,22 @@ def format_openmetrics_stream_a(snapshot: Dict[str, object]) -> str:
                 if isinstance(val, (int, float)):
                     lines.append(f'pmfleet_metric_quantile{{metric="{safe_m}",quantile="{q_label}"}} {val}')
 
+    exp = snapshot.get("exposure_summary", {})
+    if isinstance(exp, dict) and exp:
+        lines.extend(
+            [
+                "# HELP pmfleet_exposure_hosts Aggregate Six-Lens posture exposure host count (wallboard-safe)",
+                "# TYPE pmfleet_exposure_hosts gauge",
+                f'pmfleet_exposure_hosts{{lens="software_currency",state="end_of_life"}} {int(exp.get("lens2_eol", 0) or 0)}',
+                f'pmfleet_exposure_hosts{{lens="software_currency",state="lagging"}} {int(exp.get("lens2_lagging", 0) or 0)}',
+                f'pmfleet_exposure_hosts{{lens="patch_currency",state="critically_exposed"}} {int(exp.get("lens3_kev_critical", 0) or 0)}',
+                f'pmfleet_exposure_hosts{{lens="patch_currency",state="exposed"}} {int(exp.get("lens3_exposed", 0) or 0)}',
+                f'pmfleet_exposure_hosts{{lens="patch_currency",state="pending_reboot"}} {int(exp.get("lens3_pending_reboot", 0) or 0)}',
+                f'pmfleet_exposure_hosts{{lens="config_posture",state="hazardous"}} {int(exp.get("lens4_hazardous", 0) or 0)}',
+                f'pmfleet_exposure_hosts{{lens="config_posture",state="fragile"}} {int(exp.get("lens4_fragile", 0) or 0)}',
+                f'pmfleet_exposure_hosts{{lens="security_posture",state="weak"}} {int(exp.get("lens5_weak", 0) or 0)}',
+                f'pmfleet_exposure_hosts{{lens="observability_posture",state="blind_or_partial"}} {int(exp.get("lens6_blind_or_partial", 0) or 0)}',
+            ]
+        )
+
     return "\n".join(lines) + "\n"

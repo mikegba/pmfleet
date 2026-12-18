@@ -3,9 +3,10 @@
 from .attribution_engine import (
     attribute_cohort_common_factors,
     compute_sibling_robust_zscores,
+    correlate_cross_layer_infrastructure,
     correlate_directional_tcp_topology,
 )
-from .culprit_store import CulpritStore
+from .culprit_store import CulpritStore, default_culprit_db_path
 from .darwin_collector import DarwinHostTelemetryCollector, VmStatistics64, compute_darwin_usable_memory
 from .fleet_collector import FLEET_METRIC_CATALOG, FleetTelemetryCollector
 from .registry import FleetRegistry, HostInventoryRecord
@@ -24,5 +25,7 @@ __all__ = [
     "attribute_cohort_common_factors",
     "compute_darwin_usable_memory",
     "compute_sibling_robust_zscores",
+    "correlate_cross_layer_infrastructure",
     "correlate_directional_tcp_topology",
+    "default_culprit_db_path",
 ]

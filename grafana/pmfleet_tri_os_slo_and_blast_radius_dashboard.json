@@ -763,6 +763,219 @@
         },
         "overrides": []
       }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "9.1 How many hosts are on End-of-Life or Lagging software release lines (Lens 2)?",
+      "description": "Software Currency Horizon (hosts) \u2022 End of life (<=0d) vs. Lagging (<=180d) \u2022 Fixed Y [0..50]",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_exposure_hosts{lens=\"software_currency\",state=\"end_of_life\"}",
+          "legendFormat": "End of life (<=0d)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_exposure_hosts{lens=\"software_currency\",state=\"lagging\"}",
+          "legendFormat": "Lagging (<=180d)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0.0,
+          "max": 50.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host pmhost (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-2",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "9.2 How many hosts have active KEV vulnerabilities or patches awaiting reboot (Lens 3)?",
+      "description": "Patch & Security Currency (hosts) \u2022 A patch counts only when running in memory \u2022 Fixed Y [0..50]",
+      "gridPos": {
+        "x": 6,
+        "y": 21,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_exposure_hosts{lens=\"patch_currency\",state=\"critically_exposed\"}",
+          "legendFormat": "Critically exposed (CISA KEV)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_exposure_hosts{lens=\"patch_currency\",state=\"pending_reboot\"}",
+          "legendFormat": "Pending Reboot / Unloaded Libs",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "pmfleet_exposure_hosts{lens=\"patch_currency\",state=\"exposed\"}",
+          "legendFormat": "Exposed",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0.0,
+          "max": 50.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host pmhost (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-2",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "9.3 How many hosts have fault-amplifying configuration or weak security posture (Lenses 4 & 5)?",
+      "description": "Configuration & Defensiveness Posture (hosts) \u2022 Hazardous config amplifies Degraded to Impaired \u2022 Fixed Y [0..50]",
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_exposure_hosts{lens=\"config_posture\",state=\"hazardous\"}",
+          "legendFormat": "Hazardous Config (Lens 4)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_exposure_hosts{lens=\"config_posture\",state=\"fragile\"}",
+          "legendFormat": "Fragile Config (Lens 4)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "pmfleet_exposure_hosts{lens=\"security_posture\",state=\"weak\"}",
+          "legendFormat": "Weak Security (Lens 5)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0.0,
+          "max": 50.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host pmhost (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-2",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "9.4 How many hosts have Blind or Partial observability coverage (Lens 6)?",
+      "description": "Observability Posture (hosts) \u2022 Blindness forces Unknown & caps confidence \u2022 Fixed Y [0..50]",
+      "gridPos": {
+        "x": 18,
+        "y": 21,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_exposure_hosts{lens=\"observability_posture\",state=\"blind_or_partial\"}",
+          "legendFormat": "Blind or Partial Coverage",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0.0,
+          "max": 50.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host pmhost (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-2",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
     }
   ]
 }

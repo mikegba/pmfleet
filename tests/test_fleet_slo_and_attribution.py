@@ -9,6 +9,7 @@ import unittest
 
 from pmfleet.fleet_collector import FleetTelemetryCollector
 from pmfleet.registry import FleetRegistry, HostInventoryRecord
+from pmfleet.vm_bridge import format_openmetrics_stream_a
 
 
 class TestFleetSloAndAttribution(unittest.TestCase):
@@ -141,6 +142,11 @@ class TestFleetSloAndAttribution(unittest.TestCase):
             self.assertIn("CVE-2024-38063", kev_ids)
             self.assertGreaterEqual(len(rep_auth["cross_layer_infrastructure"]["vmware_esxi"]), 1)  # type: ignore[index]
             self.assertGreaterEqual(len(rep_auth["cross_layer_infrastructure"]["kubernetes_cgroups"]), 1)  # type: ignore[index]
+
+            # 6. OpenMetrics Stream A exports Six-Lens posture exposure gauges
+            om_text = format_openmetrics_stream_a(snap_live)
+            self.assertIn('pmfleet_exposure_hosts{lens="software_currency",state="end_of_life"} 1', om_text)
+            self.assertIn('pmfleet_exposure_hosts{lens="patch_currency",state="critically_exposed"} 1', om_text)
         finally:
             coll.close()
 

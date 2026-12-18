@@ -4,12 +4,12 @@ groups:
     rules:
       - record: pmfleet:sli_a1_quorum_ratio:1m
         expr: >
-          (pmfleet_expected_hosts{bucket="healthy"} + pmfleet_expected_hosts{bucket="degraded_or_critical"})
+          (pmfleet_expected_hosts{bucket="healthy"} + ignoring(bucket) pmfleet_expected_hosts{bucket="degraded_or_critical"})
           / clamp_min(
               pmfleet_expected_hosts{bucket="healthy"}
-              + pmfleet_expected_hosts{bucket="degraded_or_critical"}
-              + pmfleet_expected_hosts{bucket="stale"}
-              + pmfleet_expected_hosts{bucket="dark_unexpected"},
+              + ignoring(bucket) pmfleet_expected_hosts{bucket="degraded_or_critical"}
+              + ignoring(bucket) pmfleet_expected_hosts{bucket="stale"}
+              + ignoring(bucket) pmfleet_expected_hosts{bucket="dark_unexpected"},
               1
             )
 
@@ -23,7 +23,7 @@ groups:
           (pmfleet_host_minute_yield_pct >= bool 99.5)
 
       - alert: PMFleetFastErrorBudgetBurnPage
-        expr: pmfleet_error_budget_burn_rate{window="1h"} >= 14.4 and pmfleet_expected_hosts{bucket="degraded_or_critical"} >= 2
+        expr: pmfleet_error_budget_burn_rate{window="1h"} >= 14.4 and ignoring(window, bucket) pmfleet_expected_hosts{bucket="degraded_or_critical"} >= 2
         for: 5m
         labels:
           severity: page
@@ -40,3 +40,20 @@ groups:
           contract: F5_quorum_interlock
         annotations:
           summary: "Telemetry Quorum Lost (>20% of expected hosts are Dark or Stale >30s)"
+
+      - record: pmfleet:at_risk_exposure_hosts:1m
+        expr: >
+          sum(pmfleet_exposure_hosts{state=~"end_of_life|critically_exposed|hazardous|weak"})
+
+      - alert: PMFleetCriticalKevOrEolExposure
+        expr: >
+          pmfleet_exposure_hosts{lens="patch_currency",state="critically_exposed"} >= 1
+          or
+          pmfleet_exposure_hosts{lens="software_currency",state="end_of_life"} >= 1
+        for: 15m
+        labels:
+          severity: ticket
+          tier: tier2_posture_exposure
+        annotations:
+          summary: "pmfleet Six-Lens Exposure: >=1 host Critically Exposed (CISA KEV) or End-of-Life"
+          runbook_url: "http://127.0.0.1:8775/posture"
