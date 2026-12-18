@@ -463,34 +463,41 @@
       document.getElementById("drawer-host-title").textContent = `${h.host_id} (${h.hostname}) [${h.os} / ${h.role} / ${h.az}]`;
       document.getElementById("drawer-full-link").href = h.deep_link_url;
 
-      const res = await fetch(`/api/fleet/host/${encodeURIComponent(h.host_id)}/live`, { cache: "no-store" });
-      let detail = {};
-      if (res.ok) detail = escapeApiStrings(await res.json());
-
-      document.getElementById("drawer-body").innerHTML = `
-        <div class="p-3 rounded-xl panel-card border border-slate-800 space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-sky-300">Breadcrumb: pmfleet → ${h.role} × ${h.az} → ${h.host_id}</span>
-            <span class="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-rose-300 font-bold">${h.holistic_verdict} (${h.bottleneck})</span>
+      const renderDrawerContent = (edgeStatusText) => {
+        document.getElementById("drawer-body").innerHTML = `
+          <div class="p-3 rounded-xl panel-card border border-slate-800 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sky-300">Breadcrumb: pmfleet → ${h.role} × ${h.az} → ${h.host_id}</span>
+              <span class="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-rose-300 font-bold">${h.holistic_verdict} (${h.bottleneck})</span>
+            </div>
+            <div class="text-slate-300">Symptom: <strong>${h.symptom}</strong></div>
+            <div class="text-slate-400">Provenance: <strong class="text-purple-300">${h.provenance}</strong> • Holistic Reason: ${h.holistic_reason}</div>
           </div>
-          <div class="text-slate-300">Symptom: <strong>${h.symptom}</strong></div>
-          <div class="text-slate-400">Provenance: <strong class="text-purple-300">${h.provenance}</strong> • Holistic Reason: ${h.holistic_reason}</div>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">CPU Busy</div><div class="text-sm font-bold text-sky-300">${h.cpu_busy_pct}%</div></div>
-          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">Hot Core IRQ/DPC</div><div class="text-sm font-bold text-amber-300">${h.irq_max_pct}%</div></div>
-          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">Memory PSI Stall</div><div class="text-sm font-bold text-purple-300">${h.mem_psi_pct}%</div></div>
-          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">Disk Await</div><div class="text-sm font-bold text-rose-300">${h.disk_await_ms}ms</div></div>
-          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">TCP Retrans</div><div class="text-sm font-bold text-rose-300">${h.retrans_pct}%</div></div>
-          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">CLOSE_WAIT</div><div class="text-sm font-bold text-emerald-300">${h.close_wait}</div></div>
-        </div>
-        <div class="p-3 rounded-xl panel-card border border-slate-800 space-y-1">
-          <div class="font-bold text-slate-200">Same-Minute Culprit Attribution (Plane B Envelope)</div>
-          <div class="text-amber-300">Top Culprit Process: <strong>${h.culprit_process}</strong></div>
-          <div class="text-sky-300">Top Culprit Socket: <strong>${h.culprit_socket}</strong></div>
-          <div class="text-[10px] text-slate-400 pt-1">Live Edge Bridge: ${detail.live_edge_reachable ? "Connected to local pmhost :8765" : "Using cached Plane B envelope"}</div>
-        </div>
-      `;
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">CPU Busy</div><div class="text-sm font-bold text-sky-300">${h.cpu_busy_pct}%</div></div>
+            <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">Hot Core IRQ/DPC</div><div class="text-sm font-bold text-amber-300">${h.irq_max_pct}%</div></div>
+            <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">Memory PSI Stall</div><div class="text-sm font-bold text-purple-300">${h.mem_psi_pct}%</div></div>
+            <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">Disk Await</div><div class="text-sm font-bold text-rose-300">${h.disk_await_ms}ms</div></div>
+            <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">TCP Retrans</div><div class="text-sm font-bold text-rose-300">${h.retrans_pct}%</div></div>
+            <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">CLOSE_WAIT</div><div class="text-sm font-bold text-emerald-300">${h.close_wait}</div></div>
+          </div>
+          <div class="p-3 rounded-xl panel-card border border-slate-800 space-y-1">
+            <div class="font-bold text-slate-200">Same-Minute Culprit Attribution (Plane B Envelope)</div>
+            <div class="text-amber-300">Top Culprit Process: <strong>${h.culprit_process}</strong></div>
+            <div class="text-sky-300">Top Culprit Socket: <strong>${h.culprit_socket}</strong></div>
+            <div class="text-[10px] text-slate-400 pt-1">Live Edge Bridge: ${edgeStatusText}</div>
+          </div>
+        `;
+      };
+
+      renderDrawerContent("Using cached Plane B envelope");
+      try {
+        const res = await fetch(`/api/fleet/host/${encodeURIComponent(h.host_id)}/live`, { cache: "no-store" });
+        if (res.ok) {
+          const detail = escapeApiStrings(await res.json());
+          renderDrawerContent(detail.live_edge_reachable ? "Connected to local pmhost :8765" : "Using cached Plane B envelope");
+        }
+      } catch (_e) {}
     }
 
     function stepHost(delta) {
