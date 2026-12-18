@@ -1,0 +1,768 @@
+{
+  "uid": "pmfleet-tri-os-slo-4k",
+  "title": "pmfleet \u2014 Tri-OS Fleet Good-Minute SLO & Blast-Radius Cockpit (4K 16:9)",
+  "schemaVersion": 39,
+  "editable": false,
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "DS_VICTORIAMETRICS",
+        "type": "datasource",
+        "query": "prometheus"
+      },
+      {
+        "name": "os",
+        "type": "custom",
+        "query": "all,windows,linux,darwin",
+        "current": {
+          "text": "all",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "role",
+        "type": "custom",
+        "query": "all,sql-prod,k8s-worker,iis-edge,macos-ci",
+        "current": {
+          "text": "all",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "az",
+        "type": "custom",
+        "query": "all,use1-az1,use1-az2,apse2-az1,usw2-az1",
+        "current": {
+          "text": "all",
+          "value": ".*"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "1.1 What percentage of expected active host-minutes met all SLOs (Host-Minute Yield)?",
+      "description": "Continuous Fleet Host-Minute Yield (%) \u2022 Fixed Y [95..100%]",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_host_minute_yield_pct{os=~\"$os\",role=~\"$role\",az=~\"$az\"}",
+          "legendFormat": "Host-Minute Yield %",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_cohort_good_minutes_pct{os=~\"$os\",role=~\"$role\",az=~\"$az\"}",
+          "legendFormat": "Good Cohort-Minutes %",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 95.0,
+          "max": 100.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-1",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "1.2 Are all expected inventory hosts reporting fresh (<=30s), stale, dark, or in maintenance?",
+      "description": "Dark-Host Accounting against N_expected (Contract F1/F2)",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_expected_hosts{bucket=\"healthy\"}",
+          "legendFormat": "Healthy Fresh",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_expected_hosts{bucket=\"degraded_or_critical\"}",
+          "legendFormat": "Degraded/Crit",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "pmfleet_expected_hosts{bucket=\"dark_unexpected\"}",
+          "legendFormat": "Dark (Unexpected Silence)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "pmfleet_expected_hosts{bucket=\"stale\"}",
+          "legendFormat": "Stale (>30s)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0.0,
+          "max": 100.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-1",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "1.3 How fast is the fleet burning its 28-day Good-Minute error budget?",
+      "description": "Multi-Window Burn Rate (14.4x Fast Page / 6.0x Slow Page) \u2022 Fixed Y [0..20x]",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_error_budget_burn_rate{window=\"1h\"}",
+          "legendFormat": "Fast Burn (1h)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_error_budget_burn_rate{window=\"6h\"}",
+          "legendFormat": "Slow Burn (6h)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0.0,
+          "max": 20.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-1",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "1.4 What fraction of our expected fleet timeline is unmeasured due to dark or stale hosts?",
+      "description": "Completeness Ratio (%) \u2022 <80% trips Quorum Interlock (Contract F5)",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * pmfleet_completeness_ratio",
+          "legendFormat": "Completeness %",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0.0,
+          "max": 100.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=band-1",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "3.1 How many hosts have tasks stalling on memory pressure (P50 / P95 / P99 / Max)?",
+      "description": "Memory Pressure Stall Ribbon (%) \u2022 [INCLUDES MODELLED ON WINDOWS/MACOS] \u2022 Fixed Y [0..50%]",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_metric_quantile{metric=\"psi_mem_full_pct\",quantile=\"p50\"}",
+          "legendFormat": "P50 Median",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_metric_quantile{metric=\"psi_mem_full_pct\",quantile=\"p95\"}",
+          "legendFormat": "P95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "pmfleet_metric_quantile{metric=\"psi_mem_full_pct\",quantile=\"p99\"}",
+          "legendFormat": "P99 Tail",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "pmfleet_metric_quantile{metric=\"psi_mem_full_pct\",quantile=\"max\"}",
+          "legendFormat": "Max Host",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0.0,
+          "max": 50.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=memory",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "3.2 How close are the tightest hosts to exhausting usable memory headroom?",
+      "description": "Available Memory Headroom (%) \u2022 Fixed Y [0..100%]",
+      "gridPos": {
+        "x": 6,
+        "y": 7,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_metric_quantile{metric=\"mem_avail_pct\",quantile=\"p50\"}",
+          "legendFormat": "P50 Median",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_metric_quantile{metric=\"mem_avail_pct\",quantile=\"p99\"}",
+          "legendFormat": "Min Host",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0.0,
+          "max": 100.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=memory",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "4.1 How close is the fleet to core CPU saturation (P50 / P95 / P99 / Max)?",
+      "description": "Fleet CPU Busy Ribbon (%) \u2022 Fixed Y [0..100%]",
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_busy_pct\",quantile=\"p50\"}",
+          "legendFormat": "P50",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_busy_pct\",quantile=\"p95\"}",
+          "legendFormat": "P95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_busy_pct\",quantile=\"p99\"}",
+          "legendFormat": "P99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_busy_pct\",quantile=\"max\"}",
+          "legendFormat": "Max",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0.0,
+          "max": 100.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=cpu",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "4.2 Are runnable threads queuing behind saturated cores (RunQ / vCPU)?",
+      "description": "Normalized Run-Queue Ratio (threads/core) \u2022 Fixed Y [0..4.0x]",
+      "gridPos": {
+        "x": 18,
+        "y": 7,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_runq_per_core\",quantile=\"p50\"}",
+          "legendFormat": "P50",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_runq_per_core\",quantile=\"p95\"}",
+          "legendFormat": "P95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_runq_per_core\",quantile=\"p99\"}",
+          "legendFormat": "P99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_runq_per_core\",quantile=\"max\"}",
+          "legendFormat": "Max",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0.0,
+          "max": 4.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=cpu",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "5.1 What is the IRQ / SoftIRQ / DPC share on the hottest single CPU core per host?",
+      "description": "Hottest Core IRQ/DPC Share (%) \u2022 Fixed Y [0..100%]",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_irq_max_pct\",quantile=\"p50\"}",
+          "legendFormat": "P50",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_irq_max_pct\",quantile=\"p99\"}",
+          "legendFormat": "P99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "pmfleet_metric_quantile{metric=\"cpu_irq_max_pct\",quantile=\"max\"}",
+          "legendFormat": "Max",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0.0,
+          "max": 100.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=irq",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "6.1 Are block device latencies (await_ms) elevated across a cohort or isolated?",
+      "description": "Hottest Disk Await Ribbon (ms) \u2022 Fixed Y [0..50ms]",
+      "gridPos": {
+        "x": 6,
+        "y": 14,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_metric_quantile{metric=\"storage_await_ms\",quantile=\"p50\"}",
+          "legendFormat": "P50",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_metric_quantile{metric=\"storage_await_ms\",quantile=\"p95\"}",
+          "legendFormat": "P95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "pmfleet_metric_quantile{metric=\"storage_await_ms\",quantile=\"p99\"}",
+          "legendFormat": "P99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "pmfleet_metric_quantile{metric=\"storage_await_ms\",quantile=\"max\"}",
+          "legendFormat": "Max",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0.0,
+          "max": 50.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=storage",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "7.1 Are active-socket TCP retransmissions spiking across a zone or remote VIP?",
+      "description": "TCP Retransmit Ratio (%) \u2022 RTT recorded for directional attribution only \u2022 Fixed Y [0..2.0%]",
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_metric_quantile{metric=\"tcp_retrans_pct\",quantile=\"p50\"}",
+          "legendFormat": "P50",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_metric_quantile{metric=\"tcp_retrans_pct\",quantile=\"p99\"}",
+          "legendFormat": "P99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "pmfleet_metric_quantile{metric=\"tcp_retrans_pct\",quantile=\"max\"}",
+          "legendFormat": "Max",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0.0,
+          "max": 2.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=network",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "8.1 Are processes leaking CLOSE_WAIT sockets or exhausting file descriptors?",
+      "description": "Pathological CLOSE_WAIT Sockets \u2022 Fixed Y [0..200]",
+      "gridPos": {
+        "x": 18,
+        "y": 14,
+        "w": 6,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_VICTORIAMETRICS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pmfleet_metric_quantile{metric=\"socket_close_wait\",quantile=\"p50\"}",
+          "legendFormat": "P50",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "pmfleet_metric_quantile{metric=\"socket_close_wait\",quantile=\"p99\"}",
+          "legendFormat": "P99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "pmfleet_metric_quantile{metric=\"socket_close_wait\",quantile=\"max\"}",
+          "legendFormat": "Max",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_VICTORIAMETRICS}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0.0,
+          "max": 200.0,
+          "links": [
+            {
+              "title": "Drill Down to Single-Host host_stats (/slo)",
+              "url": "http://127.0.0.1:8765/slo?host=${__field.labels.host}&window=300&focus=sockets",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

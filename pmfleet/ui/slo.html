@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pmfleet App 2 — 4K 16:9 9-Band Questions-First Fleet Good-Minute SLO &amp; Blast-Radius Cockpit</title>
+  <link rel="stylesheet" href="/static/tailwind.css" />
+  <style>
+    body {
+      background-color: #090d14;
+      color: #f0f4f8;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .band-card { background: #111722; border-color: #222d42; }
+    .panel-card { background: #0d121b; border-color: #1c2638; }
+    .verdict-ok { background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.45); color: #34d399; }
+    .verdict-watch { background: rgba(2, 132, 199, 0.14); border-color: rgba(56, 189, 248, 0.45); color: #38bdf8; }
+    .verdict-warn { background: rgba(217, 119, 6, 0.15); border-color: rgba(245, 158, 11, 0.55); color: #fbbf24; }
+    .verdict-crit { background: rgba(225, 29, 72, 0.18); border-color: rgba(244, 63, 94, 0.65); color: #fb7185; }
+    .verdict-unknown { background: rgba(100, 116, 139, 0.18); border-color: rgba(148, 163, 184, 0.5); color: #cbd5e1; }
+  </style>
+</head>
+<body class="min-h-screen pb-14 px-4 pt-2.5 select-none antialiased">
+  <div class="w-full max-w-[3840px] mx-auto space-y-2.5">
+
+    <!-- ===================================================================== -->
+    <!-- BAND 0: GLOBAL STICKY COMMAND BAR & ROARING BITMAP COHORT FILTER BAR  -->
+    <!-- ===================================================================== -->
+    <header id="band-0" class="band-card border rounded-xl px-4 py-2.5 shadow-xl space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span id="freshness-dot" class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-sky-500/15 text-sky-400 border border-sky-500/30">
+            pmfleet APP 2 • 4K 16:9 9-BAND QUESTIONS-FIRST COCKPIT
+          </span>
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-100">
+            Tri-OS Fleet Good-Minute SLO, Dark-Host Accounting &amp; P50/P95/P99/Max Blast-Radius Dashboard
+          </h1>
+          <span id="filter-latency-chip" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/30"></span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <div class="flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1">
+            <span class="text-slate-400">LOCAL:</span><span id="hdr-local-time" class="text-slate-100 font-bold">--:--:--</span>
+            <span class="text-slate-500">|</span>
+            <span class="text-slate-400">UTC:</span><span id="hdr-utc-time" class="text-sky-300 font-bold">--:--:-- UTC</span>
+          </div>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">OS:</span>
+            <select id="filter-os" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All OS</option>
+              <option value="windows" class="bg-slate-900">Windows</option>
+              <option value="linux" class="bg-slate-900">Linux</option>
+              <option value="darwin" class="bg-slate-900">macOS</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Role:</span>
+            <select id="filter-role" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All Roles</option>
+              <option value="sql-prod" class="bg-slate-900">sql-prod</option>
+              <option value="k8s-worker" class="bg-slate-900">k8s-worker</option>
+              <option value="iis-edge" class="bg-slate-900">iis-edge</option>
+              <option value="macos-ci" class="bg-slate-900">macos-ci</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">AZ:</span>
+            <select id="filter-az" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All AZs</option>
+              <option value="use1-az1" class="bg-slate-900">use1-az1</option>
+              <option value="use1-az2" class="bg-slate-900">use1-az2</option>
+              <option value="apse2-az1" class="bg-slate-900">apse2-az1</option>
+              <option value="usw2-az1" class="bg-slate-900">usw2-az1</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Window:</span>
+            <select id="select-window" onchange="onFilterChange()" class="bg-transparent text-emerald-300 font-bold focus:outline-none cursor-pointer">
+              <option value="60" class="bg-slate-900">Last 1m</option>
+              <option value="300" selected class="bg-slate-900">Last 5m</option>
+              <option value="900" class="bg-slate-900">Last 15m</option>
+              <option value="3600" class="bg-slate-900">Last 1h</option>
+            </select>
+          </label>
+
+          <a href="/" class="px-2.5 py-1 rounded-lg font-bold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 transition shadow">
+            ← App 1: Control Tower Pill (/)
+          </a>
+        </div>
+      </div>
+
+      <!-- Line 2: Scenario Simulation Buttons, Pinned Host Chip & Contracts F1-F10 Summary -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-slate-400 font-semibold">Scenario:</span>
+          <button id="btn-live" onclick="setScenario('live')" class="px-2 py-0.5 rounded-lg border transition"></button>
+          <button id="btn-windows_dpc_cohort" onclick="setScenario('windows_dpc_cohort')" class="px-2 py-0.5 rounded-lg border transition"></button>
+          <button id="btn-san_brownout" onclick="setScenario('san_brownout')" class="px-2 py-0.5 rounded-lg border transition"></button>
+          <button id="btn-vip_retrans" onclick="setScenario('vip_retrans')" class="px-2 py-0.5 rounded-lg border transition"></button>
+          <button id="btn-dark_partition" onclick="setScenario('dark_partition')" class="px-2 py-0.5 rounded-lg border transition"></button>
+        </div>
+        <div id="pinned-host-bar" class="flex flex-wrap items-center gap-2"></div>
+      </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- WIDESCREEN TIER 1: BAND 1 (EXECUTIVE VERDICT & DARK-HOST ACCOUNTING, 7) + BAND 2 (NEUTRAL HYPOTHESIS & COMMON FACTOR, 5) -->
+    <!-- ===================================================================== -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-3 items-stretch">
+
+      <!-- BAND 1: FLEET EXECUTIVE VERDICT, TWO-TIER SLO & DARK-HOST ACCOUNTING (7 COLS) -->
+      <section id="band-1" class="xl:col-span-7 band-card border rounded-xl p-3 shadow-xl flex flex-col justify-between space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">BAND 1 (0–3s)</span>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-100">
+              Is the fleet healthy, what is our blast radius, and how many expected hosts are dark or stale right now?
+            </h2>
+          </div>
+          <span id="provenance-header-badge" class="text-[10px] font-mono px-2 py-0.5 rounded border"></span>
+        </div>
+
+        <!-- Dark-Host & Expected Inventory Accounting Strip (Contract F1/F2/F4/F5) -->
+        <div id="dark-accounting-buckets" class="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs font-mono"></div>
+
+        <!-- 3 Synchronized SLO & Blast-Radius Panels -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          <div id="panel-1a" class="panel-card border rounded-xl p-2.5 space-y-1"></div>
+          <div id="panel-1b" class="panel-card border rounded-xl p-2.5 space-y-1"></div>
+          <div id="panel-1c" class="panel-card border rounded-xl p-2.5 space-y-1"></div>
+        </div>
+
+        <!-- Collapsible 11-SLI Registry Breakdown (F-SLI-A1..A7 & F-SLI-B1..B4) -->
+        <details id="sli-details" class="panel-card border rounded-lg px-3 py-1.5">
+          <summary class="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+            <span class="font-bold text-slate-200">1D. Inspect All 11 Fleet SLIs (Lens A Availability F-SLI-A1..A7 &amp; Lens B Intent F-SLI-B1..B4)</span>
+            <span class="text-sky-400">▼ Expand 11 Fleet SLIs</span>
+          </summary>
+          <div class="overflow-x-auto pt-2 mt-1.5 border-t border-slate-800">
+            <table class="w-full text-left border-collapse text-[11px] font-mono">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400 text-[10px]">
+                  <th class="py-1 pr-2">SLI ID</th>
+                  <th class="py-1 px-2">LENS</th>
+                  <th class="py-1 px-2">FLEET PROMISE</th>
+                  <th class="py-1 px-2">LIVE EVIDENCE</th>
+                  <th class="py-1 px-2 text-right">YIELD / PASS %</th>
+                  <th class="py-1 pl-2 text-right">STATUS</th>
+                </tr>
+              </thead>
+              <tbody id="fleet-sli-tbody" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <!-- BAND 2: NEUTRAL CAUSE HYPOTHESIS, COMMON-FACTOR SLICER & SIX-LENS HOLISTIC POSTURE (5 COLS) -->
+      <section id="band-2" class="xl:col-span-5 band-card border rounded-xl p-3 shadow-xl flex flex-col justify-between space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">BAND 2 (3–7s)</span>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-100">
+              What is the most likely explanation for current fleet degradation, and is it tied to a shared rollout or boundary?
+            </h2>
+          </div>
+        </div>
+
+        <!-- Neutral Fleet Cause Hypothesis Card (Contract F9: Neutral #1e293b container, never status-colored) -->
+        <div id="neutral-hypothesis-card" class="bg-[#1e293b] border border-slate-600 rounded-xl p-2.5 space-y-1.5"></div>
+
+        <!-- Common-Factor Risk-Ratio Slicer (F-SLI-B4) -->
+        <div class="panel-card border rounded-xl p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-mono">
+            <span class="font-bold text-slate-200">2.2 Shared-Boundary &amp; Common-Factor Risk Ratio (F-SLI-B4)</span>
+            <span id="attr-class-chip" class="px-1.5 py-0.5 rounded text-[10px] border"></span>
+          </div>
+          <div id="common-factors-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] font-mono"></div>
+        </div>
+
+        <!-- Six-Lens Holistic "Now and Future Risk" Posture Summary Strip (Slide 5 & Slide 24) -->
+        <div class="panel-card border rounded-xl p-2 space-y-1">
+          <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
+            <span><strong class="text-slate-200">2.3 Holistic Six-Lens Estate Verdict Counts</strong> (Lens 1 Hurts Now + Lenses 2–6 Exposure)</span>
+            <span>First-Match-Wins Ladder</span>
+          </div>
+          <div id="holistic-verdict-strip" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-[11px] font-mono"></div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- BANDS 3–8: 4K 16:9 QUESTIONS-FIRST SUBSYSTEM PERCENTILE RIBBON MATRIX -->
+    <!-- ===================================================================== -->
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-3 items-stretch">
+
+      <!-- BAND 3: MEMORY PRESSURE, XNU COMPRESSOR, SWAP & OOM -->
+      <section id="band-3" class="band-card border rounded-xl p-3 shadow-xl space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">BAND 3 • MEMORY</span>
+            <h2 class="text-xs font-bold text-slate-100">
+              Are tasks stalling for memory or getting killed by OOM across the fleet, or is a leak isolated?
+            </h2>
+          </div>
+          <span class="text-[10px] font-mono text-purple-300">[INCLUDES MODELLED PROXY ON WINDOWS/MACOS]</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div id="chart-band3-psi" class="panel-card border rounded-xl p-2.5" onmouseenter="inspectMetric('mem.psi.some.total')"></div>
+          <div id="chart-band3-avail" class="panel-card border rounded-xl p-2.5" onmouseenter="inspectMetric('mem.util.available_pct')"></div>
+        </div>
+      </section>
+
+      <!-- BAND 4: COMPUTE, SCHEDULER RUN-QUEUE & STEAL -->
+      <section id="band-4" class="band-card border rounded-xl p-3 shadow-xl space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">BAND 4 • COMPUTE</span>
+            <h2 class="text-xs font-bold text-slate-100">
+              Are workloads across the fleet waiting for CPU cores, or are specific hosts pinned by runaway threads?
+            </h2>
+          </div>
+          <span class="text-[10px] font-mono text-slate-400">Fixed Y: Busy [0..100%] • RunQ/Core [0..4.0x]</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div id="chart-band4-busy" class="panel-card border rounded-xl p-2.5" onmouseenter="inspectMetric('kernel.all.cpu.busy_pct')"></div>
+          <div id="chart-band4-runq" class="panel-card border rounded-xl p-2.5" onmouseenter="inspectMetric('kernel.all.runq_per_core')"></div>
+        </div>
+      </section>
+
+      <!-- BAND 5: HARDWARE IRQ, SOFTIRQ & WINDOWS DPC/ISR STORMS -->
+      <section id="band-5" class="band-card border rounded-xl p-3 shadow-xl space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">BAND 5 • IRQ / DPC</span>
+            <h2 class="text-xs font-bold text-slate-100">
+              Are any hosts burning CPU in kernel interrupt, SoftIRQ, or Windows DPC/ISR routines instead of user work?
+            </h2>
+          </div>
+          <span class="text-[10px] font-mono text-slate-400">Hottest Single Core per Host (percpu.max)</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div id="chart-band5-irq" class="panel-card border rounded-xl p-2.5" onmouseenter="inspectMetric('kernel.percpu.irq.max_pct')"></div>
+          <div id="chart-band5-steal" class="panel-card border rounded-xl p-2.5" onmouseenter="inspectMetric('kernel.all.cpu.busy_pct')"></div>
+        </div>
+      </section>
+
+      <!-- BAND 6: STORAGE BLOCK I/O LATENCY, QUEUE SATURATION & VOLUMES -->
+      <section id="band-6" class="band-card border rounded-xl p-3 shadow-xl space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">BAND 6 • STORAGE I/O</span>
+            <h2 class="text-xs font-bold text-slate-100">
+              Is storage slowing down workloads across a shared backend, or do we have isolated dying drives and full disks?
+            </h2>
+          </div>
+          <span class="text-[10px] font-mono text-slate-400">Fixed Y: Await [0..50ms] • Volume Fullness [0..100%]</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div id="chart-band6-await" class="panel-card border rounded-xl p-2.5" onmouseenter="inspectMetric('disk.dev.await')"></div>
+          <div id="chart-band6-fs" class="panel-card border rounded-xl p-2.5" onmouseenter="inspectMetric('filesys.full_pct')"></div>
+        </div>
+      </section>
+
+      <!-- BAND 7: NETWORK FABRIC, TCP RETRANSMITS & DIRECTIONAL VIP TOPOLOGY -->
+      <section id="band-7" class="band-card border rounded-xl p-3 shadow-xl space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">BAND 7 • NETWORK &amp; VIP</span>
+            <h2 class="text-xs font-bold text-slate-100">
+              Is the network fabric or a shared downstream VIP dropping packets, or is a single host saturating its link?
+            </h2>
+          </div>
+          <span class="text-[10px] font-mono text-sky-300">RTT Recorded for Directional Attribution Only (Never Judged in F-SLI-A7)</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div id="chart-band7-retrans" class="panel-card border rounded-xl p-2.5" onmouseenter="inspectMetric('network.tcp.retrans_pct')"></div>
+          <div id="panel-band7-vip" class="panel-card border rounded-xl p-2.5 space-y-1.5" onmouseenter="inspectMetric('network.tcp.retrans_pct')"></div>
+        </div>
+      </section>
+
+      <!-- BAND 8: SOCKETS, EPHEMERAL PORTS, FDs & SIBLING Z-SCORE STRAGGLERS -->
+      <section id="band-8" class="band-card border rounded-xl p-3 shadow-xl space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">BAND 8 • SOCKETS &amp; DRIFT</span>
+            <h2 class="text-xs font-bold text-slate-100">
+              Are any hosts exhausting sockets/FDs, or silently drifting from their sibling hardware cohort (Robust Z-Score)?
+            </h2>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div id="chart-band8-cw" class="panel-card border rounded-xl p-2.5" onmouseenter="inspectMetric('network.persocket.close_wait')"></div>
+          <div id="panel-band8-stragglers" class="panel-card border rounded-xl p-2.5 space-y-1.5"></div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- BAND 9: TOP-N WORST OFFENDERS LEADERBOARD, WORKLOADS & QUARANTINE     -->
+    <!-- ===================================================================== -->
+    <section id="band-9" class="band-card border rounded-xl p-3 shadow-xl space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">BAND 9 (7–10s PIVOT)</span>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-100">
+            Which exact hosts require immediate intervention right now, and how do I inspect their live single-host host_stats?
+          </h2>
+        </div>
+        <span class="text-[11px] font-mono text-slate-400">
+          Keyboard: <code class="text-sky-300">j/k</code> Next/Prev Host • <code class="text-sky-300">Space</code> Toggle 50% Split Drawer • <code class="text-sky-300">Enter</code> Full-Screen host_stats
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
+        <!-- 9.1 Worst Offenders Actionable Table (8 cols) -->
+        <div class="xl:col-span-8 panel-card border rounded-xl p-2.5 overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs font-mono">
+            <thead>
+              <tr class="border-b border-slate-800 text-[10px] text-slate-400">
+                <th class="py-1.5 pr-2">HOST &amp; COHORT</th>
+                <th class="py-1.5 px-2">HOLISTIC VERDICT</th>
+                <th class="py-1.5 px-2">BOTTLENECK</th>
+                <th class="py-1.5 px-2">PROVENANCE</th>
+                <th class="py-1.5 px-2">KEY SYMPTOM &amp; CULPRIT PID</th>
+                <th class="py-1.5 pl-2 text-right">DRILL-DOWN ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody id="worst-hosts-tbody" class="divide-y divide-slate-800/60"></tbody>
+          </table>
+        </div>
+
+        <!-- 9.2 Fleet Workloads & Dark/Stale Quarantine List (4 cols) -->
+        <div class="xl:col-span-4 space-y-2.5">
+          <div class="panel-card border rounded-xl p-2.5 space-y-1.5">
+            <div class="text-xs font-bold text-slate-200">9.2 Top Fleet Workloads Across Active Cohort</div>
+            <div id="top-workloads-list" class="space-y-1.5 text-[11px] font-mono"></div>
+          </div>
+
+          <div class="panel-card border rounded-xl p-2.5 space-y-1.5">
+            <div class="flex items-center justify-between text-xs font-bold text-slate-200">
+              <span>9.3 Dark / Stale Host Quarantine &amp; Last-Gasp State</span>
+              <span id="quarantine-count-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded border"></span>
+            </div>
+            <div id="dark-quarantine-list" class="space-y-1.5 text-[11px] font-mono max-h-48 overflow-y-auto"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- INLINE 50% SLIDE-OVER SPLIT DRAWER FOR SINGLE-HOST host_stats HANDOFF   -->
+  <!-- ======================================================================= -->
+  <div id="host-drawer" class="hidden fixed inset-y-0 right-0 w-1/2 z-50 bg-slate-950/95 backdrop-blur border-l border-slate-700 shadow-2xl flex flex-col justify-between p-4">
+    <div class="space-y-3 overflow-y-auto pr-1">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">
+            INLINE host_stats DRAWER
+          </span>
+          <span id="drawer-host-title" class="text-sm font-mono font-bold text-slate-100"></span>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-mono">
+          <button onclick="stepHost(-1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">← Prev (k)</button>
+          <button onclick="stepHost(1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Next (j) →</button>
+          <a id="drawer-full-link" href="http://127.0.0.1:8765/slo" target="_blank" class="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/50 font-bold">
+            ↗ Open Full 4K host_stats
+          </a>
+          <button onclick="closeDrawer()" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/50 font-bold">✕ Close (Esc)</button>
+        </div>
+      </div>
+      <div id="drawer-body" class="space-y-3 text-xs font-mono"></div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- STICKY BOTTOM BAR: FLEET PCP METRIC (-T) HELP INSPECTOR                 -->
+  <!-- ======================================================================= -->
+  <div class="fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-slate-800 px-4 py-1.5 shadow-2xl">
+    <div class="w-full max-w-[3840px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2 py-0.5 rounded font-mono font-bold bg-sky-500/15 text-sky-400 border border-sky-500/30">
+          FLEET PCP -T INSPECTOR
+        </span>
+        <span id="insp-name" class="font-mono font-bold text-slate-100">disk.dev.await</span>
+        <span id="insp-pmid" class="font-mono text-purple-300 bg-purple-500/15 border border-purple-500/30 px-1.5 py-0.5 rounded">60.0.42 / 90.4.2 / DARWIN:IOKIT</span>
+        <span id="insp-os" class="font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 rounded">Linux • Windows • macOS</span>
+      </div>
+      <div id="insp-help" class="text-slate-300 truncate max-w-3xl">
+        Hover any percentile ribbon or table to inspect cross-OS PCP metric provenance, fixed y-axis bounds, and Good-Minute SLI rules.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let activeScenario = "live";
+    let pinnedHostId = null;
+    let drawerHostIdx = 0;
+    let lastSnap = null;
+    let catalog = {};
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function escapeApiStrings(v) {
+      if (typeof v === "string") return escapeHtml(v);
+      if (Array.isArray(v)) return v.map(escapeApiStrings);
+      if (v && typeof v === "object") {
+        const out = {};
+        for (const k of Object.keys(v)) out[escapeHtml(k)] = escapeApiStrings(v[k]);
+        return out;
+      }
+      return v;
+    }
+
+    function inspectMetric(metricKey) {
+      metricKey = escapeHtml(metricKey);
+      const m = catalog[metricKey];
+      if (!m) return;
+      document.getElementById("insp-name").innerHTML = m.display_name || metricKey;
+      document.getElementById("insp-pmid").innerHTML = m.pmid || "";
+      document.getElementById("insp-os").innerHTML = m.os_support || "";
+      document.getElementById("insp-help").innerHTML = m.helptext || m.oneline || "";
+    }
+
+    function jumpToBand(bandId) {
+      const el = document.getElementById(bandId);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function setScenario(scen) {
+      activeScenario = scen;
+      fetchAndRender();
+    }
+
+    function onFilterChange() {
+      fetchAndRender();
+    }
+
+    function pinHost(hostId) {
+      pinnedHostId = (pinnedHostId === hostId) ? null : hostId;
+      if (lastSnap) renderSloCockpit(lastSnap);
+    }
+
+    async function openDrawer(idx) {
+      if (!lastSnap || !lastSnap.worst_hosts || !lastSnap.worst_hosts.length) return;
+      drawerHostIdx = Math.max(0, Math.min(lastSnap.worst_hosts.length - 1, idx));
+      const h = lastSnap.worst_hosts[drawerHostIdx];
+      pinnedHostId = h.host_id;
+      renderSloCockpit(lastSnap);
+
+      const drawer = document.getElementById("host-drawer");
+      drawer.classList.remove("hidden");
+      document.getElementById("drawer-host-title").textContent = `${h.host_id} (${h.hostname}) [${h.os} / ${h.role} / ${h.az}]`;
+      document.getElementById("drawer-full-link").href = h.deep_link_url;
+
+      const res = await fetch(`/api/fleet/host/${encodeURIComponent(h.host_id)}/live`, { cache: "no-store" });
+      let detail = {};
+      if (res.ok) detail = escapeApiStrings(await res.json());
+
+      document.getElementById("drawer-body").innerHTML = `
+        <div class="p-3 rounded-xl panel-card border border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sky-300">Breadcrumb: pmfleet → ${h.role} × ${h.az} → ${h.host_id}</span>
+            <span class="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-rose-300 font-bold">${h.holistic_verdict} (${h.bottleneck})</span>
+          </div>
+          <div class="text-slate-300">Symptom: <strong>${h.symptom}</strong></div>
+          <div class="text-slate-400">Provenance: <strong class="text-purple-300">${h.provenance}</strong> • Holistic Reason: ${h.holistic_reason}</div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">CPU Busy</div><div class="text-sm font-bold text-sky-300">${h.cpu_busy_pct}%</div></div>
+          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">Hot Core IRQ/DPC</div><div class="text-sm font-bold text-amber-300">${h.irq_max_pct}%</div></div>
+          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">Memory PSI Stall</div><div class="text-sm font-bold text-purple-300">${h.mem_psi_pct}%</div></div>
+          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">Disk Await</div><div class="text-sm font-bold text-rose-300">${h.disk_await_ms}ms</div></div>
+          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">TCP Retrans</div><div class="text-sm font-bold text-rose-300">${h.retrans_pct}%</div></div>
+          <div class="p-2.5 rounded-lg panel-card border border-slate-800"><div class="text-[10px] text-slate-400">CLOSE_WAIT</div><div class="text-sm font-bold text-emerald-300">${h.close_wait}</div></div>
+        </div>
+        <div class="p-3 rounded-xl panel-card border border-slate-800 space-y-1">
+          <div class="font-bold text-slate-200">Same-Minute Culprit Attribution (Plane B Envelope)</div>
+          <div class="text-amber-300">Top Culprit Process: <strong>${h.culprit_process}</strong></div>
+          <div class="text-sky-300">Top Culprit Socket: <strong>${h.culprit_socket}</strong></div>
+          <div class="text-[10px] text-slate-400 pt-1">Live Edge Bridge: ${detail.live_edge_reachable ? "Connected to local host_stats :8765" : "Using cached Plane B envelope"}</div>
+        </div>
+      `;
+    }
+
+    function stepHost(delta) {
+      if (!lastSnap || !lastSnap.worst_hosts) return;
+      const nextIdx = (drawerHostIdx + delta + lastSnap.worst_hosts.length) % lastSnap.worst_hosts.length;
+      openDrawer(nextIdx);
+    }
+
+    function closeDrawer() {
+      document.getElementById("host-drawer").classList.add("hidden");
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
+      if (e.key === "Escape") closeDrawer();
+      else if (e.key === "j") stepHost(1);
+      else if (e.key === "k") stepHost(-1);
+      else if (e.key === " ") {
+        e.preventDefault();
+        const dr = document.getElementById("host-drawer");
+        if (dr.classList.contains("hidden")) openDrawer(drawerHostIdx);
+        else closeDrawer();
+      }
+    });
+
+    function buildFleetRibbonCard(title, question, dist, unit, pinnedVal = null) {
+      if (!dist || !dist.history) return "";
+      const w = 440, h = 92, padL = 38, padR = 10, padT = 13, padB = 16;
+      const plotW = w - padL - padR, plotH = h - padT - padB;
+      const yMin = 0, yMax = dist.ceiling || 100;
+      const sloThresh = dist.slo_threshold || (yMax * 0.8);
+      const hist = dist.history;
+      const p50 = hist.p50 || [], p95 = hist.p95 || [], p99 = hist.p99 || [], maxArr = hist.max || [];
+      const hasOverflow = (dist.overflow_count || 0) > 0 || (dist.max != null && dist.max > yMax);
+
+      const yToPx = (v) => {
+        const c = Math.max(yMin, Math.min(yMax, v || 0));
+        return padT + plotH - ((c - yMin) / Math.max(1e-6, yMax - yMin)) * plotH;
+      };
+      const xOf = (i, n) => padL + (i / Math.max(1, n - 1)) * plotW;
+
+      let svg = `<svg viewBox="0 0 ${w} ${h}" class="w-full h-20 rounded-lg bg-slate-950/85 border border-slate-800/90 overflow-visible">`;
+      [yMin, yMax / 2, yMax].forEach(gv => {
+        const py = yToPx(gv);
+        svg += `<line x1="${padL}" y1="${py}" x2="${w - padR}" y2="${py}" stroke="#1e293b" stroke-width="1" />`;
+        svg += `<text x="${padL - 4}" y="${py + 3}" text-anchor="end" fill="#64748b" font-size="8" font-family="Consolas, monospace">${gv}${unit}</text>`;
+      });
+
+      const ty = yToPx(sloThresh);
+      svg += `<rect x="${padL}" y="${padT}" width="${plotW}" height="${Math.max(0, ty - padT)}" fill="rgba(225, 29, 72, 0.09)" />`;
+      svg += `<line x1="${padL}" y1="${ty}" x2="${w - padR}" y2="${ty}" stroke="#d97706" stroke-width="1.3" stroke-dasharray="5,3" />`;
+
+      const drawLine = (arr, col, width, dash = "") => {
+        const pts = arr.map((v, i) => v == null ? null : `${xOf(i, arr.length).toFixed(1)},${yToPx(v).toFixed(1)}`).filter(Boolean);
+        if (pts.length > 1) {
+          svg += `<polyline fill="none" stroke="${col}" stroke-width="${width}" ${dash ? `stroke-dasharray="${dash}"` : ""} points="${pts.join(" ")}" />`;
+        }
+      };
+      drawLine(maxArr, "#fb7185", "1.3", "3,2");
+      drawLine(p99, "#f97316", "1.8");
+      drawLine(p95, "#fbbf24", "1.5");
+      drawLine(p50, "#22d3ee", "2.1");
+
+      if (pinnedVal != null) {
+        const py = yToPx(pinnedVal);
+        svg += `<line x1="${padL}" y1="${py.toFixed(1)}" x2="${w - padR}" y2="${py.toFixed(1)}" stroke="#ffffff" stroke-width="2.2" />`;
+      }
+
+      if (hasOverflow) {
+        svg += `<rect x="${padL + 4}" y="${padT + 1}" width="174" height="12" rx="3" fill="#be123c" />`;
+        svg += `<text x="${padL + 8}" y="${padT + 9.5}" fill="#ffffff" font-size="7.5" font-weight="bold" font-family="Consolas, monospace">▲ OVERFLOW: ${dist.overflow_count} hosts &gt; ${yMax}${unit} (Max ${dist.max}${unit})</text>`;
+      }
+      svg += `<text x="${padL}" y="${h - 3}" fill="#64748b" font-size="8" font-family="Consolas, monospace">-5m</text>`;
+      svg += `<text x="${padL + plotW / 2}" y="${h - 3}" text-anchor="middle" fill="#64748b" font-size="8" font-family="Consolas, monospace">-2.5m</text>`;
+      svg += `<text x="${w - padR}" y="${h - 3}" text-anchor="end" fill="#94a3b8" font-size="8" font-family="Consolas, monospace">now</text>`;
+      svg += `</svg>`;
+
+      return `
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-xs font-bold text-slate-100">${title}</span>
+          <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-slate-800 border border-slate-700 text-sky-300">${dist.shape_badge || "NOMINAL"}</span>
+        </div>
+        <div class="text-[10px] font-mono text-slate-400 mb-1">${question}</div>
+        ${svg}
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-300 pt-1">
+          <span><strong class="text-cyan-400">P50:</strong> ${dist.p50 ?? "—"}${unit}</span>
+          <span><strong class="text-amber-400">P95:</strong> ${dist.p95 ?? "—"}${unit}</span>
+          <span><strong class="text-amber-300">P99:</strong> ${dist.p99 ?? "—"}${unit}</span>
+          <span><strong class="text-rose-400">Max:</strong> ${dist.max ?? "—"}${unit} (${dist.worst_host || "—"})</span>
+        </div>
+      `;
+    }
+
+    function renderSloCockpit(d) {
+      lastSnap = d;
+      catalog = d.pcp_catalog || catalog;
+      const acct = d.accounting;
+      const slo = d.slo_summary;
+      const dists = d.distributions;
+      const hyp = d.hypothesis;
+      const attr = d.attribution;
+
+      document.getElementById("hdr-local-time").textContent = d.timestamp;
+      document.getElementById("hdr-utc-time").textContent = d.utc_timestamp;
+      document.getElementById("filter-latency-chip").textContent = `Bitmap Filter: ${d.filter_latency_ms}ms`;
+
+      const scens = [
+        ["live", "Live Fleet"],
+        ["windows_dpc_cohort", "Sim: Windows DPC Cohort"],
+        ["san_brownout", "Sim: AZ Storage Brownout"],
+        ["vip_retrans", "Sim: Shared VIP Loss"],
+        ["dark_partition", "Sim: Dark/Stale Partition"]
+      ];
+      scens.forEach(([k, label]) => {
+        const b = document.getElementById(`btn-${k}`);
+        if (!b) return;
+        b.textContent = label;
+        b.className = k === activeScenario
+          ? "px-2.5 py-0.5 rounded-lg border border-sky-400 bg-sky-500/20 text-sky-300 font-bold"
+          : "px-2.5 py-0.5 rounded-lg border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200";
+      });
+
+      const pinnedObj = (d.worst_hosts || []).find(h => h.host_id === pinnedHostId) || null;
+      document.getElementById("pinned-host-bar").innerHTML = pinnedObj
+        ? `<span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400 text-white font-bold">📌 Pinned Overlay: ${pinnedObj.host_id} (White Trace)</span>
+           <button onclick="pinHost('${pinnedObj.host_id}')" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Clear Pin</button>`
+        : `<span class="text-slate-400">Click <code class="text-sky-300">[📌 Pin]</code> on any host in Band 9 to overlay its trace across all ribbons</span>`;
+
+      // Band 1 Provenance & 6 Dark-Host Accounting Buckets (Contract F1/F2)
+      const provBadge = document.getElementById("provenance-header-badge");
+      provBadge.textContent = acct.includes_modelled
+        ? `INCLUDES MODELLED TELEMETRY (${acct.n_modelled_psi} proxy / ${acct.n_measured_psi} native PSI)`
+        : "100% MEASURED NATIVE PSI";
+      provBadge.className = "text-[10px] font-mono px-2 py-0.5 rounded border " + (
+        acct.includes_modelled ? "bg-purple-500/15 text-purple-300 border-purple-500/30" : "verdict-ok"
+      );
+
+      document.getElementById("dark-accounting-buckets").innerHTML = [
+        { label: "1. EXPECTED (N_exp)", val: acct.n_expected, cls: "border-slate-700 bg-slate-900/90 text-slate-100" },
+        { label: "2. FRESH HEALTHY", val: acct.n_healthy, cls: "verdict-ok" },
+        { label: "3. FRESH BREACHING", val: acct.n_degraded_or_critical, cls: acct.n_degraded_or_critical > 0 ? "verdict-crit" : "border-slate-800 bg-slate-900/70 text-slate-400" },
+        { label: "4. STALE (>30s)", val: acct.n_stale, cls: acct.n_stale > 0 ? "verdict-unknown font-bold" : "border-slate-800 bg-slate-900/70 text-slate-400" },
+        { label: "5. DARK (SILENT)", val: acct.n_dark_unexpected, cls: acct.n_dark_unexpected > 0 ? "verdict-warn font-bold" : "border-slate-800 bg-slate-900/70 text-slate-400" },
+        { label: "6. MAINTENANCE", val: acct.n_maintenance, cls: "border-slate-700 bg-slate-800/80 text-sky-300" }
+      ].map(b => `
+        <div class="p-2 rounded-lg border ${b.cls}">
+          <div class="text-[9px] uppercase tracking-wider opacity-80">${b.label}</div>
+          <div class="text-sm font-bold">${b.val} hosts</div>
+        </div>
+      `).join("");
+
+      // Band 1 Panels 1A, 1B, 1C
+      const vCls = acct.cohort_severity === "OK" ? "verdict-ok" : (acct.cohort_severity === "CRITICAL" ? "verdict-crit" : (acct.cohort_severity === "UNKNOWN" ? "verdict-unknown" : "verdict-warn"));
+      document.getElementById("panel-1a").innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-100">1.1 What is the operational state &amp; Host-Minute Yield?</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${vCls}">${acct.cohort_severity}</span>
+        </div>
+        <div class="text-lg font-mono font-bold text-emerald-300">${slo.host_minute_yield_pct}% <span class="text-xs text-slate-400 font-normal">Host-Minute Yield</span></div>
+        <div class="text-[11px] font-mono text-slate-300 truncate" title="${acct.cohort_verdict}">${acct.cohort_verdict}</div>
+        <div class="text-[10px] font-mono text-slate-400">Unmeasured / Dark Share: <strong>${slo.unmeasured_dark_pct}%</strong> (Never counted as OK)</div>
+      `;
+
+      document.getElementById("panel-1b").innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-100">1.2 Are we burning our 28-Day Cohort Error Budget?</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${slo.burn_rate_1h >= 14.4 ? 'verdict-crit' : 'verdict-ok'}">
+            ${slo.burn_rate_1h >= 14.4 ? 'PAGE (FAST BURN)' : 'NO PAGE'}
+          </span>
+        </div>
+        <div class="text-lg font-mono font-bold text-sky-300">${slo.cohort_good_minutes_pct}% <span class="text-xs text-slate-400 font-normal">Good Cohort-Minutes</span></div>
+        <div class="text-[11px] font-mono text-slate-300">Fast Burn (1h): <strong>${slo.burn_rate_1h}x</strong> • Slow Burn (6h): <strong>${slo.burn_rate_6h}x</strong></div>
+        <div class="text-[10px] font-mono text-slate-400">28d Budget Remaining: <strong class="text-emerald-300">${slo.budget_28d_left_min}m</strong> of 201m</div>
+      `;
+
+      document.getElementById("panel-1c").innerHTML = `
+        <div class="text-xs font-bold text-slate-100">1.3 Which Role × AZ × OS cohort has the highest blast radius?</div>
+        <div class="space-y-1 pt-1 text-[11px] font-mono max-h-28 overflow-y-auto">
+          ${(d.cohort_matrix || []).slice(0, 4).map(c => `
+            <div onclick="document.getElementById('filter-role').value='${c.role}';document.getElementById('filter-az').value='${c.az}';fetchAndRender();"
+              class="px-2 py-1 rounded border ${c.bad > 0 || c.dark_or_stale > 0 ? 'border-rose-500/40 bg-rose-500/10 text-rose-200' : 'border-slate-800 bg-slate-900/70 text-slate-300'} flex items-center justify-between cursor-pointer">
+              <span>${c.role} × ${c.az} (${c.os})</span>
+              <span class="font-bold">${c.bad}/${c.active} Bad (${c.bad_pct}%)</span>
+            </div>
+          `).join("")}
+        </div>
+      `;
+
+      document.getElementById("fleet-sli-tbody").innerHTML = (slo.slis || []).map(s => `
+        <tr class="hover:bg-slate-900/90">
+          <td class="py-1 pr-2 font-bold text-sky-300">${s.id}</td>
+          <td class="py-1 px-2 text-slate-300">${s.lens}</td>
+          <td class="py-1 px-2 text-slate-200">${s.name}</td>
+          <td class="py-1 px-2 text-slate-400">${s.detail}</td>
+          <td class="py-1 px-2 text-right font-bold ${s.good ? 'text-emerald-300' : 'text-rose-400'}">${s.value_pct}%</td>
+          <td class="py-1 pl-2 text-right"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold border ${s.good ? 'verdict-ok' : 'verdict-crit'}">${s.good ? 'GOOD' : 'BREACH'}</span></td>
+        </tr>
+      `).join("");
+
+      // Band 2: Neutral Cause Hypothesis Card (Contract F9)
+      document.getElementById("neutral-hypothesis-card").innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono">
+          <span class="px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700 font-bold">
+            NEUTRAL CAUSE HYPOTHESIS (CONTRACT F9 • NEVER COLOURED AS STATUS TILE)
+          </span>
+          <span class="text-sky-300 font-bold">${hyp.confidence} • Scope: ${hyp.scope}</span>
+        </div>
+        <div class="text-sm font-bold text-white">${hyp.title}</div>
+        <p class="text-xs text-slate-300 leading-snug">${hyp.explanation}</p>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-mono">
+          <span class="text-purple-300">Provenance: ${hyp.provenance}</span>
+          <div class="flex items-center gap-2">
+            <button onclick="jumpToBand('${hyp.target_band}')" class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-700 font-bold">
+              Jump to ${hyp.target_band.toUpperCase()} ↓
+            </button>
+            <button onclick="openDrawer(0)" class="px-2.5 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 font-bold">
+              ◧ Inspect ${hyp.worst_host || 'Worst Host'} in Drawer
+            </button>
+          </div>
+        </div>
+      `;
+
+      const attrChip = document.getElementById("attr-class-chip");
+      attrChip.textContent = attr.classification;
+      attrChip.className = "px-1.5 py-0.5 rounded text-[10px] border font-bold " + (
+        attr.classification === "CORRELATED_COHORT_INCIDENT" ? "verdict-crit" : (attr.bad_count > 0 ? "verdict-warn" : "verdict-ok")
+      );
+      document.getElementById("common-factors-grid").innerHTML = (attr.top_factors || []).slice(0, 4).map(f => `
+        <div class="p-1.5 rounded bg-slate-900/90 border border-slate-800 flex items-center justify-between">
+          <span class="text-sky-300 font-bold truncate">${f.attribute}</span>
+          <span class="text-amber-300 font-bold shrink-0 ml-1">Cov ${f.breach_coverage_pct}% • RR ${f.risk_ratio}x</span>
+        </div>
+      `).join("") || `<div class="text-slate-400">No active multi-host breach factor</div>`;
+
+      const hvCounts = acct.holistic_verdict_counts || {};
+      document.getElementById("holistic-verdict-strip").innerHTML = [
+        ["Healthy", hvCounts["Healthy"] || 0, "verdict-ok"],
+        ["Watch", hvCounts["Watch"] || 0, "verdict-watch"],
+        ["At risk", hvCounts["At risk"] || 0, "verdict-warn"],
+        ["Unhealthy", hvCounts["Unhealthy"] || 0, "verdict-crit"],
+        ["Unknown", hvCounts["Unknown"] || 0, "verdict-unknown"],
+        ["Maint", hvCounts["Maintenance"] || 0, "border-slate-700 bg-slate-800 text-sky-300"]
+      ].map(([k, v, cls]) => `
+        <div class="px-2 py-1 rounded border ${cls} text-center">
+          <div class="text-[9px] uppercase">${k}</div>
+          <div class="font-bold">${v}</div>
+        </div>
+      `).join("");
+
+      // Bands 3–8 Percentile Ribbon Panels
+      document.getElementById("chart-band3-psi").innerHTML = buildFleetRibbonCard(
+        "3.1 How many hosts have tasks stalling on memory reclaim?",
+        "psi.mem_full_pct • Fixed Y [0..50%] • Crit >25%",
+        dists["psi.mem_full_pct"], "%", pinnedObj ? pinnedObj.mem_psi_pct : null
+      );
+      document.getElementById("chart-band3-avail").innerHTML = buildFleetRibbonCard(
+        "3.2 How close are the tightest hosts to exhausting usable memory?",
+        "mem.avail_pct • Fixed Y [0..100%] • Crit <5% free/reclaimable",
+        dists["mem.avail_pct"], "%", pinnedObj ? pinnedObj.mem_avail_pct : null
+      );
+      document.getElementById("chart-band4-busy").innerHTML = buildFleetRibbonCard(
+        "4.1 How close is the fleet to core CPU saturation?",
+        "cpu.busy_pct • Fixed Y [0..100%] • Crit >95%",
+        dists["cpu.busy_pct"], "%", pinnedObj ? pinnedObj.cpu_busy_pct : null
+      );
+      document.getElementById("chart-band4-runq").innerHTML = buildFleetRibbonCard(
+        "4.2 Are runnable threads queuing behind saturated cores?",
+        "cpu.runq_per_core • Fixed Y [0..4.0x cores] • Crit >2.0x",
+        dists["cpu.runq_per_core"], "x"
+      );
+      document.getElementById("chart-band5-irq").innerHTML = buildFleetRibbonCard(
+        "5.1 What is the IRQ / SoftIRQ / DPC share on the hottest single core?",
+        "cpu.irq_max_pct (percpu.max) • Fixed Y [0..100%] • Crit >35%",
+        dists["cpu.irq_max_pct"], "%", pinnedObj ? pinnedObj.irq_max_pct : null
+      );
+      document.getElementById("chart-band5-steal").innerHTML = buildFleetRibbonCard(
+        "5.2 Are cloud hypervisors stealing CPU cycles from instances?",
+        "cpu.steal_pct • Fixed Y [0..30%] • Crit >10%",
+        dists["cpu.steal_pct"], "%"
+      );
+      document.getElementById("chart-band6-await").innerHTML = buildFleetRibbonCard(
+        "6.1 Are block device latencies elevated across a cohort or isolated?",
+        "storage.await_ms • Fixed Y [0..50ms] • Crit >50ms",
+        dists["storage.await_ms"], "ms", pinnedObj ? pinnedObj.disk_await_ms : null
+      );
+      document.getElementById("chart-band6-fs").innerHTML = buildFleetRibbonCard(
+        "6.2 Are any filesystems or APFS/ZFS pools running out of space?",
+        "filesys.full_pct • Fixed Y [0..100%] • Crit >=95%",
+        dists["filesys.full_pct"], "%"
+      );
+      document.getElementById("chart-band7-retrans").innerHTML = buildFleetRibbonCard(
+        "7.1 Are active-socket TCP retransmissions spiking across a zone?",
+        "tcp.retrans_pct • Fixed Y [0..2.0%] • Crit >0.5%",
+        dists["tcp.retrans_pct"], "%", pinnedObj ? pinnedObj.retrans_pct : null
+      );
+
+      const tcpTopo = d.tcp_topology || {};
+      document.getElementById("panel-band7-vip").innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-100">7.2 Directional TCP Attribution: Host vs. Rack vs. Remote VIP</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">${tcpTopo.primary_verdict || "NOMINAL"}</span>
+        </div>
+        <div class="text-[10px] font-mono text-slate-400">Bipartite Graph Join over breaching TCP 5-tuples (RTT unjudged)</div>
+        <div class="space-y-1.5 pt-1 text-[11px] font-mono">
+          ${(tcpTopo.directional_findings || []).map(f => `
+            <div class="p-2 rounded bg-slate-900/90 border border-slate-800 space-y-0.5">
+              <div class="flex items-center justify-between font-bold text-amber-300">
+                <span>Remote VIP: ${f.remote_vip}</span>
+                <span>${f.affected_hosts} hosts / ${f.affected_racks} racks</span>
+              </div>
+              <div class="text-[10px] text-slate-300">${f.explanation}</div>
+              <div class="text-[10px] text-sky-300">Retrans: ${f.total_retrans_segs_s} segs/s • Median SRTT (unjudged): ${f.median_srtt_ms_unjudged ?? "—"}ms</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+
+      document.getElementById("chart-band8-cw").innerHTML = buildFleetRibbonCard(
+        "8.1 Are processes leaking CLOSE_WAIT sockets or FDs?",
+        "socket.close_wait • Fixed Y [0..200 sockets] • Crit >50",
+        dists["socket.close_wait"], "", pinnedObj ? pinnedObj.close_wait : null
+      );
+
+      document.getElementById("panel-band8-stragglers").innerHTML = `
+        <div class="text-xs font-bold text-slate-100">8.2 Sibling-Cohort Robust Z-Score Stragglers (Median &amp; MAD)</div>
+        <div class="text-[10px] font-mono text-slate-400">Detects silent hardware/canary drift (Z_robust &gt; 4.5) within (OS, Role, SKU) peers</div>
+        <div class="space-y-1.5 pt-1 text-[11px] font-mono">
+          ${(d.stragglers || []).slice(0, 3).map(st => `
+            <div class="p-2 rounded bg-slate-900/90 border border-slate-800 flex items-center justify-between">
+              <div>
+                <div class="font-bold text-sky-300">${st.host_id} <span class="text-slate-400">(${st.peer_group})</span></div>
+                <div class="text-[10px] text-slate-300">${st.metric}: <strong>${st.value}ms</strong> vs Peer Median ${st.peer_median}ms</div>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold">Z = +${st.robust_z}σ</span>
+            </div>
+          `).join("") || `<div class="text-slate-400">0 sibling stragglers above Z=4.5σ</div>`}
+        </div>
+      `;
+
+      // Band 9: Actionable Worst-Offenders Leaderboard
+      document.getElementById("worst-hosts-tbody").innerHTML = (d.worst_hosts || []).map((h, idx) => {
+        const hvCls = h.holistic_verdict === "Unhealthy" ? "verdict-crit"
+          : (h.holistic_verdict === "At risk" ? "verdict-warn"
+          : (h.holistic_verdict === "Unknown" ? "verdict-unknown"
+          : (h.holistic_verdict === "Watch" ? "verdict-watch" : "verdict-ok")));
+        const isPinned = pinnedHostId === h.host_id;
+        return `
+          <tr class="hover:bg-slate-900/90 transition ${isPinned ? 'bg-sky-500/10' : ''}">
+            <td class="py-1.5 pr-2">
+              <div class="font-bold text-slate-100">${h.host_id}</div>
+              <div class="text-[10px] text-slate-400">${h.os} • ${h.role} • ${h.az} (${h.rack})</div>
+            </td>
+            <td class="py-1.5 px-2">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold border ${hvCls}">${h.holistic_verdict.toUpperCase()}</span>
+              <div class="text-[10px] text-slate-400 truncate max-w-[140px]">${h.holistic_reason}</div>
+            </td>
+            <td class="py-1.5 px-2 font-bold ${h.bottleneck === 'NOMINAL' ? 'text-emerald-300' : 'text-rose-300'}">${h.bottleneck}</td>
+            <td class="py-1.5 px-2"><span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 border border-slate-700 text-purple-300">${h.provenance}</span></td>
+            <td class="py-1.5 px-2">
+              <div class="text-slate-200 truncate max-w-[180px]">${h.symptom}</div>
+              <div class="text-[10px] text-amber-300">PID: ${h.culprit_process}</div>
+            </td>
+            <td class="py-1.5 pl-2 text-right space-x-1 whitespace-nowrap">
+              <button onclick="pinHost('${h.host_id}')" class="px-2 py-0.5 rounded border ${isPinned ? 'border-sky-400 bg-sky-500/20 text-white' : 'border-slate-700 bg-slate-800 text-slate-300'} font-bold">
+                📌 ${isPinned ? 'Pinned' : 'Pin'}
+              </button>
+              <button onclick="openDrawer(${idx})" class="px-2 py-0.5 rounded border border-sky-500/40 bg-sky-500/15 text-sky-300 font-bold">
+                ◧ Drawer
+              </button>
+              <a href="${h.deep_link_url}" target="_blank" class="inline-block px-2 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 font-bold">
+                ↗ host_stats
+              </a>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("top-workloads-list").innerHTML = (d.top_workloads || []).map(w => `
+        <div onclick="document.getElementById('filter-role').value='${w.role_filter}';fetchAndRender();"
+          class="p-2 rounded bg-slate-900/90 border border-slate-800 flex items-center justify-between cursor-pointer hover:border-sky-500/40">
+          <div>
+            <div class="font-bold text-slate-100">${w.workload}</div>
+            <div class="text-[10px] text-slate-400">${w.host_count} hosts (${w.os})</div>
+          </div>
+          <span class="text-sky-300 font-bold">P95 CPU ${w.p95_cpu_pct}% • I/O ${w.p95_io_await_ms}ms</span>
+        </div>
+      `).join("");
+
+      const qList = d.dark_quarantine || [];
+      const qBadge = document.getElementById("quarantine-count-badge");
+      qBadge.textContent = `${qList.length} Dark/Stale`;
+      qBadge.className = "text-[10px] font-mono px-1.5 py-0.5 rounded border " + (qList.length > 0 ? "verdict-warn font-bold" : "verdict-ok");
+      document.getElementById("dark-quarantine-list").innerHTML = qList.length
+        ? qList.map(q => `
+            <div class="p-2 rounded bg-slate-900/90 border border-amber-500/40 space-y-0.5">
+              <div class="flex items-center justify-between font-bold text-amber-300">
+                <span>${q.host_id} (${q.rack})</span>
+                <span>${q.bucket} (${q.last_seen_s_ago}s ago)</span>
+              </div>
+              <div class="text-[10px] text-slate-300">Last-Gasp Pre-Silence: CPU ${q.last_gasp ? q.last_gasp.cpu_busy_pct : '—'}% • Mem Avail ${q.last_gasp ? q.last_gasp.mem_avail_pct : '—'}% • Await ${q.last_gasp ? q.last_gasp.storage_await_ms : '—'}ms</div>
+            </div>
+          `).join("")
+        : `<div class="text-emerald-300">0 Unexpected Dark or Stale (>30s) Hosts</div>`;
+    }
+
+    async function fetchAndRender() {
+      const osF = document.getElementById("filter-os").value;
+      const roleF = document.getElementById("filter-role").value;
+      const azF = document.getElementById("filter-az").value;
+      const winF = document.getElementById("select-window").value;
+      const res = await fetch(`/api/fleet/summary?os=${encodeURIComponent(osF)}&role=${encodeURIComponent(roleF)}&az=${encodeURIComponent(azF)}&scenario=${encodeURIComponent(activeScenario)}&window=${encodeURIComponent(winF)}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const raw = escapeApiStrings(await res.json());
+      renderSloCockpit(raw);
+    }
+
+    fetchAndRender();
+    setInterval(fetchAndRender, 2000);
+  </script>
+</body>
+</html>

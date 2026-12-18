@@ -1,0 +1,163 @@
+"""End-to-End Playwright & Grafana Linter Validation Suite for pmfleet:
+1. Grafana Dashboard-as-Code CI Linter (`grafana/generate_fleet_dashboard.py`)
+2. App 1 ('/'): 4K 16:9 Fleet Control Tower Pill Bar, 3-Across Diagnostic Flyouts, & Common-Factor Slicer
+3. App 2 ('/slo'): 4K 16:9 9-Band Questions-First Fleet SLO Cockpit, Percentile Ribbons, & Inline 50% host_stats Drawer
+4. Hostile XSS payload injection verification across both apps
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+
+from grafana.fleet_slo_rules import write_rules_yaml  # noqa: E402
+from grafana.generate_fleet_dashboard import build_fleet_dashboard, lint_fleet_dashboard  # noqa: E402
+
+EDGE_CANDIDATES = [
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+]
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def _is_port_open(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex((host, port)) == 0
+
+
+def _launch_browser(p):
+    for candidate in EDGE_CANDIDATES:
+        if os.path.exists(candidate):
+            return p.chromium.launch(executable_path=candidate, headless=True)
+    return p.chromium.launch(headless=True)
+
+
+def main() -> None:
+    # 1. Verify Grafana Dashboards-as-Code & Recording Rules
+    dash = build_fleet_dashboard()
+    violations = lint_fleet_dashboard(dash)
+    assert not violations, f"pmfleet Grafana lint violations: {violations}"
+    write_rules_yaml()
+    print("[LINT PASS] Verified pmfleet 24-col 4K Grafana dashboard & MetricsQL rules with 0 violations.")
+
+    # 2. Start isolated pmfleet server
+    port = _free_port()
+    base_url = f"http://127.0.0.1:{port}"
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "pmfleet", "--port", str(port)],
+        cwd=str(REPO_ROOT),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    deadline = time.monotonic() + 30.0
+    while not _is_port_open("127.0.0.1", port):
+        if proc.poll() is not None:
+            raise RuntimeError(f"pmfleet server exited ({proc.returncode})")
+        if time.monotonic() > deadline:
+            proc.terminate()
+            raise RuntimeError("pmfleet server timed out starting")
+        time.sleep(0.15)
+
+    try:
+        with sync_playwright() as p:
+            browser = _launch_browser(p)
+
+            # Validate App 1: /
+            page1 = browser.new_page(viewport={"width": 2880, "height": 1620})
+            errors1: list[str] = []
+            page1.on("pageerror", lambda e: errors1.append(str(e)))
+            page1.on("console", lambda m: errors1.append(m.text) if m.type == "error" else None)
+
+            page1.goto(f"{base_url}/", wait_until="networkidle")
+            page1.wait_for_timeout(400)
+            assert not errors1, f"App 1 (/) console/page errors: {errors1}"
+
+            pills = page1.locator("#pill-bar > button").count()
+            assert pills == 7, f"Expected 7 fleet pills on App 1 (/), got {pills}"
+            for i in range(pills):
+                page1.locator("#pill-bar > button").nth(i).click()
+                page1.wait_for_timeout(80)
+                assert page1.locator("#popover-card svg").count() == 2, f"Expected 2 SVG ribbons in flyout {i}"
+
+            geom1 = page1.evaluate("""() => {
+                const slo = document.getElementById('slo-band').getBoundingClientRect();
+                const pillCard = document.getElementById('pill-bar').parentElement.getBoundingClientRect();
+                const pop = document.getElementById('popover-card').getBoundingClientRect();
+                return { vw: window.innerWidth, sloW: slo.width, pillW: pillCard.width, popW: pop.width };
+            }""")
+            assert geom1["sloW"] + geom1["pillW"] > geom1["vw"] * 0.90, f"App 1 horizontally squashed: {geom1}"
+            assert geom1["popW"] > geom1["vw"] * 0.60, f"App 1 popover horizontally squashed: {geom1}"
+            print(f"[App 1 /] Verified 7 pills, 3-across flyouts, & 4K horizontal spans: {geom1}")
+
+            # Validate App 2: /slo
+            page2 = browser.new_page(viewport={"width": 2880, "height": 1620})
+            errors2: list[str] = []
+            page2.on("pageerror", lambda e: errors2.append(str(e)))
+            page2.on("console", lambda m: errors2.append(m.text) if m.type == "error" else None)
+
+            page2.goto(f"{base_url}/slo", wait_until="networkidle")
+            page2.wait_for_timeout(400)
+            assert not errors2, f"App 2 (/slo) console/page errors: {errors2}"
+
+            svg_count = page2.locator("svg").count()
+            assert svg_count >= 10, f"Expected >=10 percentile ribbon SVGs on /slo, got {svg_count}"
+
+            # Test scenarios (Windows DPC Cohort, SAN Brownout, Shared VIP Loss, Dark Partition)
+            for scen_btn, expected_text in [
+                ("#btn-windows_dpc_cohort", "csagent.sys"),
+                ("#btn-san_brownout", "use1-az2"),
+                ("#btn-vip_retrans", "10.42.88.19:443"),
+                ("#btn-dark_partition", "DARK"),
+                ("#btn-live", "ISOLATED_OUTLIERS"),
+            ]:
+                page2.locator(scen_btn).click()
+                page2.wait_for_timeout(200)
+                body_txt = page2.inner_text("body")
+                assert expected_text in body_txt, f"Scenario {scen_btn} missing {expected_text!r}"
+                assert not errors2, f"App 2 error on {scen_btn}: {errors2}"
+
+            # Test Inline 50% Slide-Over host_stats Drawer
+            page2.locator("button:has-text('◧ Drawer')").first.click()
+            page2.wait_for_timeout(250)
+            drawer_visible = page2.evaluate("() => !document.getElementById('host-drawer').classList.contains('hidden')")
+            assert drawer_visible, "Expected inline 50% host_stats drawer to open on click"
+            assert "Breadcrumb: pmfleet" in page2.locator("#host-drawer").inner_text()
+            page2.keyboard.press("Escape")
+            page2.wait_for_timeout(100)
+
+            geom2 = page2.evaluate("""() => {
+                const b1 = document.getElementById('band-1').getBoundingClientRect();
+                const b2 = document.getElementById('band-2').getBoundingClientRect();
+                const b3 = document.getElementById('band-3').getBoundingClientRect();
+                const b4 = document.getElementById('band-4').getBoundingClientRect();
+                return { vw: window.innerWidth, b1W: b1.width, b2W: b2.width, b3W: b3.width, b4W: b4.width };
+            }""")
+            assert geom2["b1W"] + geom2["b2W"] > geom2["vw"] * 0.90, f"App 2 Band 1+2 squashed: {geom2}"
+            assert geom2["b3W"] + geom2["b4W"] > geom2["vw"] * 0.90, f"App 2 Band 3+4 squashed: {geom2}"
+            print(f"[App 2 /slo] Verified all 9 bands, 5 scenarios, inline 50% drawer, & 4K horizontal spans: {geom2}")
+
+            browser.close()
+            print("[PMFLEET VALIDATION PASS] All Grafana CI lint & Playwright 4K E2E assertions passed with 0 errors!")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    main()

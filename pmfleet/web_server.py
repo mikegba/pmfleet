@@ -1,0 +1,317 @@
+"""Hardened Dual-App HTTP Server for pmfleet (http://127.0.0.1:8775/).
+
+Serves:
+- App 1 ('/' and '/index.html'): Fleet Control Tower Pill Bar + 3-Across Widescreen Diagnostic Flyouts + Fleet PCP -T Inspector
+- App 2 ('/slo'): 24-Column 4K 16:9 9-Band Fleet Good-Minute SLO & Blast-Radius Cockpit + Inline 50% host_stats Drawer
+- Fleet Telemetry JSON API ('/api/fleet/summary'): Lock-free Roaring Bitmap filtered fleet snapshot
+- Edge Ingest API ('POST /api/fleet/ingest'): Authenticated (HMAC-SHA256) edge heartbeat & culprit receiver
+- Live Edge Proxy ('/api/fleet/host/<host_id>/live'): SSRF-guarded on-demand proxy to registered edge host_stats
+- OpenMetrics Stream A ('/metrics'): Low-cardinality VictoriaMetrics/Prometheus exposition endpoint
+
+Security Boundaries:
+1. Strict `Host`-header allowlist validation (DNS-rebinding protection -> 403 Forbidden)
+2. Offline bundled Tailwind CSS (`/static/tailwind.css`) with strict `Content-Security-Policy`
+3. SSRF-safe edge lookup strictly via `registry.hosts[host_id]` (never accepts arbitrary URLs)
+4. Defensive output sanitization (`html.escape`)
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Dict, FrozenSet, Iterable, Optional
+from urllib.parse import parse_qs, urlparse
+
+from .edge_bridge import fetch_edge_host_stats_safe, verify_fleet_signature
+from .fleet_collector import FleetTelemetryCollector
+from .vm_bridge import format_openmetrics_stream_a
+
+_COLLECTOR = FleetTelemetryCollector()
+_UI_DIR = Path(__file__).resolve().parent / "ui"
+_UI_PILL_PATH = _UI_DIR / "index.html"
+_UI_SLO_PATH = _UI_DIR / "slo.html"
+_UI_TAILWIND_PATH = _UI_DIR / "tailwind.css"
+
+_HTML_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "frame-src 'self' http://127.0.0.1:8765 http://localhost:8765; "
+    "object-src 'none'; "
+    "base-uri 'self'"
+)
+
+LOOPBACK_HOSTS: FrozenSet[str] = frozenset({"localhost", "127.0.0.1", "::1"})
+_WILDCARD_BINDS = frozenset({"", "0.0.0.0", "::"})
+
+
+def allowed_hosts(bind_host: str, extra: Iterable[str] = ()) -> FrozenSet[str]:
+    names = set(LOOPBACK_HOSTS) | {h.strip().lower().strip("[]") for h in extra if h.strip()}
+    if bind_host not in _WILDCARD_BINDS:
+        names.add(bind_host.lower().strip("[]"))
+    return frozenset(names)
+
+
+def host_header_name(value: str) -> str:
+    value = value.strip().lower()
+    if value.startswith("["):
+        return value[1 : value.find("]")] if "]" in value else value
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
+def sanitize_edge_string(val: object, max_len: int = 128) -> str:
+    s = str(val or "")[:max_len]
+    return html.escape(s, quote=True)
+
+
+class ResilientFleetHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    allowed_hosts: Optional[FrozenSet[str]] = None
+    hmac_secret: Optional[str] = None
+    collector: FleetTelemetryCollector = _COLLECTOR
+
+
+class FleetRequestHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+    def _safe_write(
+        self,
+        status: int,
+        content_type: str,
+        body: bytes,
+        extra_headers: Optional[Dict[str, str]] = None,
+    ) -> None:
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            if extra_headers:
+                for k, v in extra_headers.items():
+                    self.send_header(k, v)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError, OSError):
+            pass
+
+    def _host_allowed(self) -> bool:
+        host = self.headers.get("Host")
+        if host is None:
+            return True
+        names = getattr(self.server, "allowed_hosts", None)
+        if names is None:
+            names = allowed_hosts(str(self.server.server_address[0]))
+        return host_header_name(host) in names
+
+    def do_GET(self) -> None:
+        if not self._host_allowed():
+            self._safe_write(
+                403,
+                "text/plain; charset=utf-8",
+                b"Host not allowed (use 127.0.0.1, localhost or --allow-host)\n",
+            )
+            return
+
+        parsed = urlparse(self.path)
+        clean_path = parsed.path
+        qs = parse_qs(parsed.query)
+        coll: FleetTelemetryCollector = getattr(self.server, "collector", _COLLECTOR)
+
+        try:
+            if clean_path in ("/api/fleet/summary", "/api/stats"):
+                os_f = qs.get("os", ["all"])[0]
+                role_f = qs.get("role", ["all"])[0]
+                az_f = qs.get("az", ["all"])[0]
+                slo_f = qs.get("slo", ["all"])[0]
+                search_q = qs.get("search", [""])[0]
+                scenario = qs.get("scenario", ["live"])[0]
+                try:
+                    win_sec = int(qs.get("window", ["300"])[0])
+                except (ValueError, IndexError):
+                    win_sec = 300
+                snap = coll.view_fleet_snapshot(
+                    os_filter=os_f,
+                    role_filter=role_f,
+                    az_filter=az_f,
+                    slo_filter=slo_f,
+                    search_regex=search_q,
+                    scenario=scenario,
+                    window_sec=win_sec,
+                )
+                payload = json.dumps(snap).encode("utf-8")
+                self._safe_write(200, "application/json; charset=utf-8", payload)
+            elif clean_path.startswith("/api/fleet/host/") and clean_path.endswith("/live"):
+                # SSRF-guarded on-demand edge pull: resolves host_id strictly from internal registry
+                parts = clean_path.strip("/").split("/")
+                host_id = parts[3] if len(parts) >= 5 else ""
+                rec = coll.registry.hosts.get(host_id)
+                if rec is None:
+                    self._safe_write(
+                        404,
+                        "application/json; charset=utf-8",
+                        json.dumps({"error": "unknown_host_id", "host_id": sanitize_edge_string(host_id)}).encode("utf-8"),
+                    )
+                    return
+                live_data, err = fetch_edge_host_stats_safe(rec.host_stats_url, window_sec=60, timeout_sec=0.8)
+                out = {
+                    "host_id": rec.host_id,
+                    "hostname": rec.hostname,
+                    "os": rec.os_kind,
+                    "role": rec.role,
+                    "az": rec.az,
+                    "rack": rec.rack,
+                    "bucket": rec.accounting_bucket(),
+                    "holistic_verdict": rec.holistic_verdict(),
+                    "latest_metrics": rec.latest_metrics,
+                    "latest_slis": rec.latest_slis,
+                    "culprit_envelope": coll.culprit_store.get_host_envelope(rec.host_id),
+                    "live_edge_reachable": live_data is not None,
+                    "live_edge_error": err,
+                    "deep_link_url": f"http://127.0.0.1:8765/slo?host={rec.hostname}&window=300",
+                }
+                self._safe_write(200, "application/json; charset=utf-8", json.dumps(out).encode("utf-8"))
+            elif clean_path == "/metrics":
+                snap = coll.view_fleet_snapshot()
+                body = format_openmetrics_stream_a(snap).encode("utf-8")
+                self._safe_write(200, "text/plain; version=0.0.4; charset=utf-8", body)
+            elif clean_path == "/static/tailwind.css":
+                css_bytes = _UI_TAILWIND_PATH.read_bytes()
+                self._safe_write(200, "text/css; charset=utf-8", css_bytes)
+            elif clean_path == "/favicon.ico":
+                self.send_response(204)
+                self.end_headers()
+            elif clean_path in ("/slo", "/slo.html", "/health"):
+                html_bytes = _UI_SLO_PATH.read_bytes()
+                self._safe_write(
+                    200,
+                    "text/html; charset=utf-8",
+                    html_bytes,
+                    extra_headers={"Content-Security-Policy": _HTML_CSP},
+                )
+            elif clean_path in ("/", "/index.html"):
+                html_bytes = _UI_PILL_PATH.read_bytes()
+                self._safe_write(
+                    200,
+                    "text/html; charset=utf-8",
+                    html_bytes,
+                    extra_headers={"Content-Security-Policy": _HTML_CSP},
+                )
+            else:
+                self._safe_write(404, "text/plain; charset=utf-8", b"Not Found")
+        except Exception as exc:
+            err_payload = json.dumps({"error": str(exc)}).encode("utf-8")
+            self._safe_write(500, "application/json; charset=utf-8", err_payload)
+
+    def do_POST(self) -> None:
+        if not self._host_allowed():
+            self._safe_write(403, "text/plain; charset=utf-8", b"Host not allowed\n")
+            return
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/fleet/ingest":
+            self._safe_write(404, "text/plain; charset=utf-8", b"Not Found")
+            return
+
+        content_len = int(self.headers.get("Content-Length", "0") or "0")
+        if content_len <= 0 or content_len > 256 * 1024:
+            self._safe_write(400, "application/json; charset=utf-8", b'{"error":"invalid_content_length"}')
+            return
+        raw_body = self.rfile.read(content_len)
+
+        secret: Optional[str] = getattr(self.server, "hmac_secret", None)
+        if secret:
+            sig = self.headers.get("X-PMFleet-Signature", "")
+            try:
+                ts_hdr = int(self.headers.get("X-PMFleet-Timestamp", "0"))
+            except ValueError:
+                ts_hdr = 0
+            if not verify_fleet_signature(raw_body, sig, ts_hdr, secret):
+                self._safe_write(401, "application/json; charset=utf-8", b'{"error":"invalid_hmac_signature"}')
+                return
+
+        try:
+            data = json.loads(raw_body.decode("utf-8"))
+            host_id = sanitize_edge_string(data.get("host_id", ""))
+            machine_id = sanitize_edge_string(data.get("machine_id", ""))
+            hostname = sanitize_edge_string(data.get("hostname", host_id))
+            os_kind = sanitize_edge_string(data.get("os_kind", "linux"), max_len=16)
+            boot_id = sanitize_edge_string(data.get("boot_id", "boot-0"), max_len=64)
+            metrics = data.get("metrics") or {}
+            slis = data.get("slis") or {}
+            provenance = data.get("provenance") or {}
+
+            coll: FleetTelemetryCollector = getattr(self.server, "collector", _COLLECTOR)
+            ok, msg = coll.registry.ingest_edge_heartbeat(
+                host_id,
+                machine_id=machine_id,
+                hostname=hostname,
+                os_kind=os_kind,
+                boot_id=boot_id,
+                metrics=metrics,
+                slis=slis,
+                provenance=provenance,
+                psi_native=bool(data.get("psi_native", False)),
+            )
+            status_code = 200 if ok else 409
+            self._safe_write(
+                status_code,
+                "application/json; charset=utf-8",
+                json.dumps({"ok": ok, "status": msg}).encode("utf-8"),
+            )
+        except Exception as exc:
+            self._safe_write(
+                400,
+                "application/json; charset=utf-8",
+                json.dumps({"error": str(exc)}).encode("utf-8"),
+            )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="pmfleet — Tri-OS Fleet Good-Minute SLO & Blast-Radius Control Tower")
+    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8775, help="Port to listen on (default: 8775)")
+    parser.add_argument(
+        "--role",
+        choices=["standalone", "relay", "global"],
+        default="standalone",
+        help="Deployment topology role (default: standalone)",
+    )
+    parser.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="HOST",
+        help="Additional Host header name allowed by the DNS-rebinding guard",
+    )
+    parser.add_argument("--hmac-secret", default=None, help="Optional HMAC-SHA256 secret for edge ingest")
+    args = parser.parse_args()
+
+    _COLLECTOR.start_sampler(interval_sec=1.0)
+    server = ResilientFleetHTTPServer((args.host, args.port), FleetRequestHandler)
+    server.allowed_hosts = allowed_hosts(args.host, args.allow_host)
+    server.hmac_secret = args.hmac_secret
+    server.collector = _COLLECTOR
+    print(f"[pmfleet] Dual-App Fleet Control Tower ({args.role} mode) running:")
+    print(f"  -> App 1 (Fleet Pill & 3-Across Flyouts): http://{args.host}:{args.port}/")
+    print(f"  -> App 2 (4K 16:9 9-Band Fleet SLO):      http://{args.host}:{args.port}/slo")
+    print(f"  -> Fleet Summary API:                     http://{args.host}:{args.port}/api/fleet/summary")
+    print(f"  -> OpenMetrics Stream A:                  http://{args.host}:{args.port}/metrics")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        _COLLECTOR.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,42 @@
+groups:
+  - name: pmfleet_two_tier_good_minute_slis
+    interval: 1m
+    rules:
+      - record: pmfleet:sli_a1_quorum_ratio:1m
+        expr: >
+          (pmfleet_expected_hosts{bucket="healthy"} + pmfleet_expected_hosts{bucket="degraded_or_critical"})
+          / clamp_min(
+              pmfleet_expected_hosts{bucket="healthy"}
+              + pmfleet_expected_hosts{bucket="degraded_or_critical"}
+              + pmfleet_expected_hosts{bucket="stale"}
+              + pmfleet_expected_hosts{bucket="dark_unexpected"},
+              1
+            )
+
+      - record: pmfleet:host_minute_yield_pct:1m
+        expr: pmfleet_host_minute_yield_pct
+
+      - record: pmfleet:cohort_good_minute:1m
+        expr: >
+          (pmfleet:sli_a1_quorum_ratio:1m >= bool 0.995)
+          and
+          (pmfleet_host_minute_yield_pct >= bool 99.5)
+
+      - alert: PMFleetFastErrorBudgetBurnPage
+        expr: pmfleet_error_budget_burn_rate{window="1h"} >= 14.4 and pmfleet_expected_hosts{bucket="degraded_or_critical"} >= 2
+        for: 5m
+        labels:
+          severity: page
+          tier: tier1_slo_burn
+        annotations:
+          summary: "pmfleet Cohort Good-Minute SLO burning >=14.4x (Fast Burn Page)"
+          runbook_url: "http://127.0.0.1:8775/slo#band-1"
+
+      - alert: PMFleetDarkHostQuorumLoss
+        expr: pmfleet:sli_a1_quorum_ratio:1m < 0.80
+        for: 2m
+        labels:
+          severity: critical
+          contract: F5_quorum_interlock
+        annotations:
+          summary: "Telemetry Quorum Lost (>20% of expected hosts are Dark or Stale >30s)"
