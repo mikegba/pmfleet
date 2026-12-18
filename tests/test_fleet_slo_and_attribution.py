@@ -125,6 +125,22 @@ class TestFleetSloAndAttribution(unittest.TestCase):
             self.assertEqual(rec_dyn.lens4_config, "Sound", "invalid enum rejected")
             self.assertEqual(coll.view_fleet_snapshot(posture_filter="eol")["accounting"]["n_expected"], 2)  # type: ignore[index]
             self.assertEqual(coll.view_fleet_snapshot(posture_filter="kev")["accounting"]["n_expected"], 2)  # type: ignore[index]
+
+            # 5. Weekly Posture Review Report (F-BL-POSTURE-3) & Cross-Layer Joins (F-BL-POSTURE-4)
+            rep_unauth = coll.build_posture_review_report(rbac_authorized=False)
+            self.assertEqual(rep_unauth["panel_p2_patch_and_kev"]["open_kev_hosts"], 2)  # type: ignore[index]
+            for h_row in rep_unauth["panel_p2_patch_and_kev"]["affected_hosts"]:  # type: ignore[index]
+                self.assertEqual(h_row["host_id"], "REDACTED-HOST (RBAC required)")
+
+            rep_auth = coll.build_posture_review_report(rbac_authorized=True)
+            kev_ids = [
+                c
+                for h_row in rep_auth["panel_p2_patch_and_kev"]["affected_hosts"]  # type: ignore[index]
+                for c in h_row["kev_cves"]
+            ]
+            self.assertIn("CVE-2024-38063", kev_ids)
+            self.assertGreaterEqual(len(rep_auth["cross_layer_infrastructure"]["vmware_esxi"]), 1)  # type: ignore[index]
+            self.assertGreaterEqual(len(rep_auth["cross_layer_infrastructure"]["kubernetes_cgroups"]), 1)  # type: ignore[index]
         finally:
             coll.close()
 

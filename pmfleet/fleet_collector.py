@@ -26,6 +26,7 @@ from typing import Deque, Dict, List, Optional, Sequence, Tuple
 from .attribution_engine import (
     attribute_cohort_common_factors,
     compute_sibling_robust_zscores,
+    correlate_cross_layer_infrastructure,
     correlate_directional_tcp_topology,
 )
 from .culprit_store import CulpritStore, default_culprit_db_path
@@ -204,17 +205,23 @@ class FleetTelemetryCollector:
                         if os_k == "linux"
                         else ("ESTATS" if os_k == "windows" else "DARWIN_PROC_PIDFDINFO")
                     ),
+                    vm_uuid=f"vm-uuid-{idx:04d}" if os_k in ("windows", "linux") else "",
+                    esxi_host=f"esxi-{az}-{rack}.internal" if role in ("sql-prod", "iis-edge") else "",
+                    k8s_cluster=f"eks-{az}-prod" if role == "k8s-worker" else "",
                 )
                 # Set realistic Six-Lens Posture diversity on a few hosts (Section 7 Backlog preview)
                 if idx == 7:
                     rec.lens2_software = "End of life"
+                    rec.days_to_eos = -15
                 elif idx == 12:
                     rec.lens3_patch = "Critically exposed"
                     rec.kev_cves = ["CVE-2024-38063", "CVE-2024-21351"]
                     rec.pending_reboot = True
+                    rec.patch_latency_days = 4.2
                 elif idx == 14:
                     rec.lens3_patch = "Exposed"
                     rec.pending_reboot = True
+                    rec.patch_latency_days = 9.5
                 elif idx == 29:
                     rec.lens4_config = "Fragile"
                     rec.failed_controls = ["CIS-4.2.1-firewall-profile", "CFG-DIRTY-RATIO-PCT"]
@@ -718,6 +725,9 @@ class FleetTelemetryCollector:
             # Sibling Robust Z-Score Stragglers (Idea 4)
             stragglers = compute_sibling_robust_zscores(cloned_hosts, "storage.await_ms")
 
+            # Cross-Layer VMware ESXi & Kubernetes Cgroup Joins (F-BL-POSTURE-4)
+            cross_layer = correlate_cross_layer_infrastructure(cloned_hosts)
+
             # Cohort Matrix (Role x AZ x OS)
             cohort_matrix = self._build_cohort_matrix(cloned_hosts, now)
 
@@ -786,6 +796,7 @@ class FleetTelemetryCollector:
                 "attribution": attribution,
                 "tcp_topology": tcp_topology,
                 "stragglers": stragglers,
+                "cross_layer": cross_layer,
                 "cohort_matrix": cohort_matrix,
                 "distributions": distributions,
                 "worst_hosts": worst_hosts[:12],
@@ -1394,3 +1405,107 @@ class FleetTelemetryCollector:
                 "role_filter": "iis-edge",
             },
         ]
+
+    def build_posture_review_report(self, *, rbac_authorized: bool = False) -> Dict[str, object]:
+        """F-BL-POSTURE-3 (Slide 40): Weekly Engineering, Lifecycle & Security Posture Review Report
+        across all 5 panels (P1 Software Currency Cliff, P2 Patch/KEV/Essential Eight Latency,
+        P3 Hazardous Config Leaderboard, P4 Security & Blast-Radius Containment, P5 Observability Matrix)
+        plus F-BL-POSTURE-4 Cross-Layer VMware/Kubernetes Joins.
+        """
+        with self._lock:
+            hosts = [h.clone() for h in self.registry.hosts.values()]
+            acct = self.registry.evaluate_cohort_accounting(now=time.time())
+
+        # Panel P1: Software Currency Cliff by OS/Kernel Line
+        p1_by_line: Dict[str, Dict[str, object]] = {}
+        for h in hosts:
+            key = f"{h.os_kind} ({h.kernel_version})"
+            entry = p1_by_line.setdefault(
+                key,
+                {
+                    "line": key,
+                    "hosts": 0,
+                    "min_days_to_eos": h.days_to_eos,
+                    "state": h.lens2_software,
+                    "owner": h.owner,
+                },
+            )
+            entry["hosts"] = int(entry["hosts"]) + 1  # type: ignore[arg-type]
+            if h.days_to_eos < int(entry["min_days_to_eos"]):  # type: ignore[arg-type]
+                entry["min_days_to_eos"] = h.days_to_eos
+                entry["state"] = h.lens2_software
+
+        # Panel P2: Patch Currency, Installed-vs-Running & ASD Essential Eight Latency
+        lat_td = TDigest(compression=60.0)
+        for h in hosts:
+            lat_td.add(h.patch_latency_days, 1.0)
+        lat_pcts = lat_td.summary_percentiles()
+        kev_hosts = [
+            {
+                "host_id": h.host_id if rbac_authorized else "REDACTED-HOST (RBAC required)",
+                "role": h.role,
+                "owner": h.owner,
+                "kev_cves": list(h.kev_cves) if rbac_authorized else ["REDACTED (RBAC required)"],
+                "pending_reboot": h.pending_reboot,
+                "patch_latency_days": h.patch_latency_days,
+            }
+            for h in hosts
+            if h.lens3_patch in ("Critically exposed", "Exposed") or h.pending_reboot
+        ]
+
+        # Panel P3: Configuration Posture & Fault-Amplification Leaderboard
+        p3_findings = [
+            {
+                "host_id": (
+                    h.host_id
+                    if (rbac_authorized or not h.failed_controls)
+                    else "REDACTED-HOST (RBAC required)"
+                ),
+                "role": h.role,
+                "owner": h.owner,
+                "state": h.lens4_config,
+                "controls": (
+                    list(h.failed_controls)
+                    if rbac_authorized
+                    else (["REDACTED (RBAC required)"] if h.failed_controls else [])
+                ),
+                "amplifies_lens1": "kernel.all.pressure.io.full & disk.dev.await",
+            }
+            for h in hosts
+            if h.lens4_config in ("Hazardous", "Fragile") or h.failed_controls
+        ]
+
+        # Panel P4: Security & Blast-Radius Containment
+        p4_summary = {
+            "hardened": sum(1 for h in hosts if h.lens5_security == "Hardened"),
+            "baseline": sum(1 for h in hosts if h.lens5_security == "Baseline"),
+            "weak": sum(1 for h in hosts if h.lens5_security == "Weak"),
+        }
+
+        # Panel P5: Observability Coverage Matrix
+        p5_coverage = {
+            "total_hosts": len(hosts),
+            "native_psi_hosts": sum(1 for h in hosts if h.psi_native),
+            "modelled_psi_hosts": sum(1 for h in hosts if not h.psi_native),
+            "diagnosable_hosts": sum(1 for h in hosts if h.lens6_observability == "Diagnosable"),
+            "partial_or_blind_hosts": sum(1 for h in hosts if h.lens6_observability in ("Partial", "Blind")),
+        }
+
+        return {
+            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
+            "rbac_authorized": rbac_authorized,
+            "holistic_verdict_counts": acct["holistic_verdict_counts"],
+            "panel_p1_software_cliff": list(p1_by_line.values()),
+            "panel_p2_patch_and_kev": {
+                "open_kev_hosts": sum(1 for h in hosts if h.lens3_patch == "Critically exposed"),
+                "pending_reboot_hosts": sum(1 for h in hosts if h.pending_reboot),
+                "patch_latency_p50_days": lat_pcts["p50"],
+                "patch_latency_p95_days": lat_pcts["p95"],
+                "patch_latency_p99_days": lat_pcts["p99"],
+                "affected_hosts": kev_hosts,
+            },
+            "panel_p3_config_posture": p3_findings,
+            "panel_p4_security_containment": p4_summary,
+            "panel_p5_observability_matrix": p5_coverage,
+            "cross_layer_infrastructure": correlate_cross_layer_infrastructure(hosts),
+        }

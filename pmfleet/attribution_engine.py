@@ -300,3 +300,66 @@ def compute_sibling_robust_zscores(
 
     stragglers.sort(key=lambda x: float(x["robust_z"]), reverse=True)  # type: ignore[arg-type]
     return stragglers[:10]
+
+
+def correlate_cross_layer_infrastructure(
+    hosts: Sequence[HostInventoryRecord],
+) -> Dict[str, object]:
+    """F-BL-POSTURE-4 (Slides 22–23): Join guest OS hosts to VMware ESXi hypervisors (via vm_uuid / esxi_host)
+    and Kubernetes clusters/cgroups so hypervisor contention (cpu.ready / ballooning / snapshot age)
+    or container cgroup throttling is never misdiagnosed as a guest OS fault.
+    """
+    esxi_groups: Dict[str, List[HostInventoryRecord]] = defaultdict(list)
+    k8s_groups: Dict[str, List[HostInventoryRecord]] = defaultdict(list)
+
+    for h in hosts:
+        if h.accounting_bucket() not in ("FRESH_GOOD", "FRESH_BAD"):
+            continue
+        if h.esxi_host:
+            esxi_groups[h.esxi_host].append(h)
+        if h.k8s_cluster:
+            k8s_groups[h.k8s_cluster].append(h)
+
+    esxi_findings: List[Dict[str, object]] = []
+    for esxi, members in sorted(esxi_groups.items()):
+        steal_vals = [float(m.latest_metrics.get("cpu.steal_pct") or 0.0) for m in members]
+        balloon_hosts = [m.host_id for m in members if float(m.latest_metrics.get("vm.balloon_mb") or 0.0) > 0.0]
+        snap_age_max = max((float(m.latest_metrics.get("vm.snapshot_age_h") or 0.0) for m in members), default=0.0)
+        max_steal = max(steal_vals, default=0.0)
+        if max_steal >= 5.0 or balloon_hosts or snap_age_max > 72.0:
+            verdict = "HYPERVISOR_CONTENTION"
+        else:
+            verdict = "NOMINAL_HYPERVISOR"
+        esxi_findings.append(
+            {
+                "esxi_host": esxi,
+                "guest_count": len(members),
+                "max_cpu_ready_steal_pct": round(max_steal, 2),
+                "ballooned_guests": len(balloon_hosts),
+                "max_snapshot_age_h": round(snap_age_max, 1),
+                "verdict": verdict,
+            }
+        )
+
+    k8s_findings: List[Dict[str, object]] = []
+    for cluster, members in sorted(k8s_groups.items()):
+        throttled = [
+            m.host_id
+            for m in members
+            if float(m.latest_metrics.get("cgroup.cpu_throttled_pct") or 0.0) >= 15.0
+        ]
+        oom_kills = sum(int(m.latest_metrics.get("mem.oom_kills") or 0) for m in members)
+        k8s_findings.append(
+            {
+                "k8s_cluster": cluster,
+                "node_count": len(members),
+                "cgroup_throttled_nodes": len(throttled),
+                "total_oom_kills": oom_kills,
+                "verdict": "CGROUP_QUOTA_THROTTLING" if throttled else "NOMINAL_K8S_NODES",
+            }
+        )
+
+    return {
+        "vmware_esxi": esxi_findings,
+        "kubernetes_cgroups": k8s_findings,
+    }

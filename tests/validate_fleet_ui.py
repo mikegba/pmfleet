@@ -152,6 +152,19 @@ def main() -> None:
             assert geom2["b3W"] + geom2["b4W"] > geom2["vw"] * 0.90, f"App 2 Band 3+4 squashed: {geom2}"
             print(f"[App 2 /slo] Verified all 9 bands, 5 scenarios, inline 50% drawer, & 4K horizontal spans: {geom2}")
 
+            # Validate App 3: /posture (Weekly Six-Lens Posture & Lifecycle Review)
+            page3 = browser.new_page(viewport={"width": 2880, "height": 1620})
+            errors3: list[str] = []
+            page3.on("pageerror", lambda e: errors3.append(str(e)))
+            page3.on("console", lambda m: errors3.append(m.text) if m.type == "error" else None)
+            page3.goto(f"{base_url}/posture", wait_until="networkidle")
+            page3.wait_for_timeout(300)
+            assert not errors3, f"App 3 (/posture) console/page errors: {errors3}"
+            posture_txt = page3.inner_text("body")
+            assert "WALLBOARD MODE" in posture_txt, "Expected wallboard RBAC redaction badge on /posture"
+            assert "REDACTED-HOST" in posture_txt, "Expected host KEV target list to be redacted on unauthenticated /posture"
+            print("[App 3 /posture] Verified Six-Lens Weekly Posture view & F-BL-POSTURE-5 RBAC wallboard redaction.")
+
             browser.close()
             print("[PMFLEET VALIDATION PASS] All Grafana CI lint & Playwright 4K E2E assertions passed with 0 errors!")
     finally:

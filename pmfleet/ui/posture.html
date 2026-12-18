@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pmfleet — Six-Lens Weekly Posture, Lifecycle &amp; Cross-Layer Review (/posture)</title>
+  <link rel="stylesheet" href="/static/tailwind.css" />
+  <style>
+    body {
+      background-color: #070a0f;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .panel-card { background: rgba(15, 22, 34, 0.92); border-color: rgba(51, 65, 85, 0.65); }
+    .verdict-ok { background: rgba(16, 185, 129, 0.14); color: #34d399; border-color: rgba(16, 185, 129, 0.4); }
+    .verdict-warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border-color: rgba(245, 158, 11, 0.45); }
+    .verdict-crit { background: rgba(244, 63, 94, 0.18); color: #fb7185; border-color: rgba(244, 63, 94, 0.5); }
+    .verdict-unknown { background: rgba(100, 116, 139, 0.22); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.45); }
+  </style>
+</head>
+<body class="min-h-screen p-3 antialiased">
+  <div class="w-full max-w-[3840px] mx-auto space-y-3">
+    <header class="panel-card border rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+          SIX-LENS POSTURE &amp; LIFECYCLE REVIEW (1-DAY RESOLUTION • SLIDE 40)
+        </span>
+        <h1 class="text-sm font-bold text-slate-100">
+          pmfleet — What Hurts Next: Software Currency, Patch/KEV Latency, Config Risk, Security &amp; Cross-Layer Joins
+        </h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span id="rbac-badge" class="px-2 py-0.5 rounded border"></span>
+        <a href="/slo" class="px-2.5 py-1 rounded-lg font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">
+          ← Live 9-Band Fleet SLO Cockpit (/slo)
+        </a>
+        <a href="/" class="px-2.5 py-1 rounded-lg font-bold bg-slate-800 text-sky-300 border border-sky-500/30">
+          ← App 1 Pill (/)
+        </a>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
+      <section class="xl:col-span-6 panel-card border rounded-xl p-3 space-y-2">
+        <div class="text-xs font-bold text-sky-300 uppercase">Panel P1 — Software Currency Cliff (Lens 2: Days to End of Support)</div>
+        <div id="p1-body" class="space-y-1.5 text-xs font-mono"></div>
+      </section>
+
+      <section class="xl:col-span-6 panel-card border rounded-xl p-3 space-y-2">
+        <div class="text-xs font-bold text-rose-300 uppercase">Panel P2 — Patch Currency, "Installed vs. Running", CISA KEV &amp; Essential Eight</div>
+        <div id="p2-body" class="space-y-1.5 text-xs font-mono"></div>
+      </section>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
+      <section class="xl:col-span-4 panel-card border rounded-xl p-3 space-y-2">
+        <div class="text-xs font-bold text-amber-300 uppercase">Panel P3 — Configuration Posture &amp; Fault-Amplification Leaderboard (Lens 4)</div>
+        <div id="p3-body" class="space-y-1.5 text-xs font-mono"></div>
+      </section>
+
+      <section class="xl:col-span-4 panel-card border rounded-xl p-3 space-y-2">
+        <div class="text-xs font-bold text-emerald-300 uppercase">Panel P4 &amp; P5 — Security Containment (Lens 5) &amp; Observability Matrix (Lens 6)</div>
+        <div id="p4-p5-body" class="space-y-2 text-xs font-mono"></div>
+      </section>
+
+      <section class="xl:col-span-4 panel-card border rounded-xl p-3 space-y-2">
+        <div class="text-xs font-bold text-purple-300 uppercase">Cross-Layer VMware ESXi (VM UUID) &amp; Kubernetes Cgroup Joins (Slides 22–23)</div>
+        <div id="cross-layer-body" class="space-y-1.5 text-xs font-mono"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function escapeApiStrings(v) {
+      if (typeof v === "string") return escapeHtml(v);
+      if (Array.isArray(v)) return v.map(escapeApiStrings);
+      if (v && typeof v === "object") {
+        const out = {};
+        for (const k of Object.keys(v)) out[escapeHtml(k)] = escapeApiStrings(v[k]);
+        return out;
+      }
+      return v;
+    }
+
+    async function loadPosture() {
+      const res = await fetch("/api/fleet/posture", { cache: "no-store" });
+      if (!res.ok) return;
+      const d = escapeApiStrings(await res.json());
+
+      const rbac = document.getElementById("rbac-badge");
+      rbac.textContent = d.rbac_authorized ? "RBAC: AUTHORIZED (KEV Target List Visible)" : "WALLBOARD MODE (Host KEV List Redacted — F-BL-POSTURE-5)";
+      rbac.className = "px-2 py-0.5 rounded border " + (d.rbac_authorized ? "verdict-ok" : "verdict-warn");
+
+      document.getElementById("p1-body").innerHTML = (d.panel_p1_software_cliff || []).map(r => `
+        <div class="p-2 rounded bg-slate-900/90 border border-slate-800 flex items-center justify-between">
+          <span><strong>${r.line}</strong> (${r.hosts} hosts • ${r.owner})</span>
+          <span class="px-2 py-0.5 rounded border ${r.state === 'End of life' ? 'verdict-crit' : 'verdict-ok'}">${r.state} (${r.min_days_to_eos}d to EOS)</span>
+        </div>
+      `).join("");
+
+      const p2 = d.panel_p2_patch_and_kev || {};
+      document.getElementById("p2-body").innerHTML = `
+        <div class="grid grid-cols-3 gap-2">
+          <div class="p-2 rounded bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">Open CISA KEV Hosts</div><div class="text-sm font-bold text-rose-400">${p2.open_kev_hosts ?? 0}</div></div>
+          <div class="p-2 rounded bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">Pending Reboot (Not Running)</div><div class="text-sm font-bold text-amber-300">${p2.pending_reboot_hosts ?? 0}</div></div>
+          <div class="p-2 rounded bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">Patch Latency P50 / P99</div><div class="text-sm font-bold text-sky-300">${p2.patch_latency_p50_days ?? 0}d / ${p2.patch_latency_p99_days ?? 0}d</div></div>
+        </div>
+        <div class="space-y-1 pt-1">
+          ${(p2.affected_hosts || []).map(h => `
+            <div class="p-1.5 rounded bg-slate-900/80 border border-rose-500/30 flex items-center justify-between">
+              <span>${h.host_id} (${h.role}) • Reboot Req: ${h.pending_reboot}</span>
+              <span class="text-rose-300">${(h.kev_cves || []).join(", ")}</span>
+            </div>
+          `).join("")}
+        </div>
+      `;
+
+      document.getElementById("p3-body").innerHTML = (d.panel_p3_config_posture || []).map(f => `
+        <div class="p-2 rounded bg-slate-900/90 border border-amber-500/30 space-y-0.5">
+          <div class="flex items-center justify-between font-bold text-amber-300"><span>${f.host_id} (${f.owner})</span><span>${f.state}</span></div>
+          <div class="text-[10px] text-slate-300">Amplifies Lens 1: ${f.amplifies_lens1}</div>
+        </div>
+      `).join("");
+
+      const p4 = d.panel_p4_security_containment || {};
+      const p5 = d.panel_p5_observability_matrix || {};
+      document.getElementById("p4-p5-body").innerHTML = `
+        <div class="p-2 rounded bg-slate-900 border border-slate-800">
+          <div class="font-bold text-emerald-300">Lens 5 Security Containment</div>
+          <div>Hardened: ${p4.hardened ?? 0} • Baseline: ${p4.baseline ?? 0} • Weak: ${p4.weak ?? 0}</div>
+        </div>
+        <div class="p-2 rounded bg-slate-900 border border-slate-800">
+          <div class="font-bold text-purple-300">Lens 6 Observability Matrix</div>
+          <div>Diagnosable: ${p5.diagnosable_hosts ?? 0}/${p5.total_hosts ?? 0} • Native PSI: ${p5.native_psi_hosts ?? 0} • Modelled PSI: ${p5.modelled_psi_hosts ?? 0}</div>
+        </div>
+      `;
+
+      const xl = d.cross_layer_infrastructure || {};
+      document.getElementById("cross-layer-body").innerHTML = [
+        ...(xl.vmware_esxi || []).map(e => `<div class="p-1.5 rounded bg-slate-900 border border-slate-800 flex items-center justify-between"><span>ESXi: ${e.esxi_host} (${e.guest_count} VMs)</span><span class="text-emerald-300">${e.verdict}</span></div>`),
+        ...(xl.kubernetes_cgroups || []).map(k => `<div class="p-1.5 rounded bg-slate-900 border border-slate-800 flex items-center justify-between"><span>K8s: ${k.k8s_cluster} (${k.node_count} nodes)</span><span class="text-sky-300">${k.verdict}</span></div>`)
+      ].join("");
+    }
+    loadPosture();
+  </script>
+</body>
+</html>

@@ -35,6 +35,7 @@ _COLLECTOR = FleetTelemetryCollector()
 _UI_DIR = Path(__file__).resolve().parent / "ui"
 _UI_PILL_PATH = _UI_DIR / "index.html"
 _UI_SLO_PATH = _UI_DIR / "slo.html"
+_UI_POSTURE_PATH = _UI_DIR / "posture.html"
 _UI_TAILWIND_PATH = _UI_DIR / "tailwind.css"
 
 _HTML_CSP = (
@@ -217,6 +218,18 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                     "deep_link_url": f"http://127.0.0.1:8765/slo?host={rec.hostname}&window=300",
                 }
                 self._safe_write(200, "application/json; charset=utf-8", json.dumps(out).encode("utf-8"))
+            elif clean_path == "/api/fleet/posture":
+                rbac_ok = self._is_rbac_authorized(qs)
+                report = coll.build_posture_review_report(rbac_authorized=rbac_ok)
+                self._safe_write(200, "application/json; charset=utf-8", json.dumps(report).encode("utf-8"))
+            elif clean_path in ("/posture", "/posture.html"):
+                html_bytes = _UI_POSTURE_PATH.read_bytes()
+                self._safe_write(
+                    200,
+                    "text/html; charset=utf-8",
+                    html_bytes,
+                    extra_headers={"Content-Security-Policy": _HTML_CSP},
+                )
             elif clean_path == "/metrics":
                 snap = coll.view_fleet_snapshot()
                 body = format_openmetrics_stream_a(snap).encode("utf-8")

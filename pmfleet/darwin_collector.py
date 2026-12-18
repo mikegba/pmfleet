@@ -21,7 +21,21 @@ import os
 import socket
 import sys
 import time
-from ctypes import Structure, byref, c_int, c_int32, c_int64, c_long, c_uint, c_uint32, c_uint64, sizeof
+from ctypes import (
+    Structure,
+    byref,
+    c_char_p,
+    c_int,
+    c_int32,
+    c_int64,
+    c_long,
+    c_size_t,
+    c_uint,
+    c_uint32,
+    c_uint64,
+    c_void_p,
+    sizeof,
+)
 from typing import Dict, List, Optional, Tuple
 
 # Mach host_Flavor Constants
@@ -193,14 +207,32 @@ class DarwinHostTelemetryCollector:
             try:
                 self._libsystem = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
                 self._libsystem.mach_host_self.restype = c_uint
+                self._libsystem.sysctlbyname.argtypes = [c_char_p, c_void_p, c_void_p, c_void_p, c_size_t]
+                self._libsystem.sysctlbyname.restype = c_int
                 self._host_port = self._libsystem.mach_host_self()
                 self._page_size = int(self._libsystem.getpagesize())
             except OSError:
                 self._libsystem = None
 
-    def collect_sample(self) -> Dict[str, object]:
-        """Return a normalized 6-domain snapshot with explicit platform.provenance tags."""
-        vm = VmStatistics64(
+    def _read_sysctl_int64(self, name: str, default: int) -> int:
+        if not self.is_native_darwin or self._libsystem is None:
+            return default
+        try:
+            val = c_int64(0)
+            sz = c_size_t(sizeof(val))
+            rc = self._libsystem.sysctlbyname(
+                name.encode("ascii"),
+                byref(val),
+                byref(sz),
+                None,
+                c_size_t(0),
+            )
+            return int(val.value) if rc == 0 and val.value > 0 else default
+        except Exception:
+            return default
+
+    def _read_mach_vm_info64(self) -> Tuple[VmStatistics64, bool]:
+        default_vm = VmStatistics64(
             free_count=180000,
             active_count=420000,
             inactive_count=210000,
@@ -216,10 +248,54 @@ class DarwinHostTelemetryCollector:
             swapins=0,
             swapouts=0,
         )
-        total_mem_bytes = 32 * (1024**3)
+        if not self.is_native_darwin or self._libsystem is None or not self._host_port:
+            return default_vm, False
+        try:
+            vm = VmStatistics64()
+            count = c_uint(sizeof(VmStatistics64) // sizeof(c_int32))
+            rc = self._libsystem.host_statistics64(
+                c_uint(self._host_port),
+                c_int(HOST_VM_INFO64),
+                byref(vm),
+                byref(count),
+            )
+            if rc == 0:
+                return vm, True
+        except Exception:
+            pass
+        return default_vm, False
+
+    def _read_darwin_filesys_full_pct(self) -> float:
+        if not self.is_native_darwin or not hasattr(os, "statvfs"):
+            return 48.5
+        mounts: List[Dict[str, object]] = []
+        for mp in ("/", "/System/Volumes/Data"):
+            try:
+                st = os.statvfs(mp)
+                total_b = int(st.f_blocks) * int(st.f_frsize)
+                avail_b = int(st.f_bavail) * int(st.f_frsize)
+                if total_b > 0:
+                    mounts.append({"mount": mp, "total_bytes": total_b, "avail_bytes": avail_b})
+            except OSError:
+                pass
+        deduped = deduplicate_apfs_mounts(mounts)
+        if not deduped:
+            return 48.5
+        m0 = deduped[0]
+        tb = max(1, int(m0["total_bytes"]))  # type: ignore[arg-type]
+        ab = int(m0["avail_bytes"])  # type: ignore[arg-type]
+        return round(max(0.0, min(100.0, (1.0 - (ab / tb)) * 100.0)), 1)
+
+    def collect_sample(self) -> Dict[str, object]:
+        """Return a normalized 6-domain snapshot with explicit platform.provenance tags."""
+        vm, live_mach = self._read_mach_vm_info64()
+        total_mem_bytes = self._read_sysctl_int64("hw.memsize", 32 * (1024**3))
+        vm_pressure = self._read_sysctl_int64("kern.memorystatus_vm_pressure_level", VM_PRESSURE_NORMAL)
+        fs_full_pct = self._read_darwin_filesys_full_pct()
+
         mem_stats = compute_darwin_usable_memory(vm, self._page_size, total_mem_bytes)
         psi_stats = synthesize_darwin_psi(
-            vm_pressure_level=VM_PRESSURE_NORMAL,
+            vm_pressure_level=vm_pressure,
             swapins_per_s=0.0,
             decompressions_per_s=4.0,
             runq_per_core=0.45,
@@ -230,11 +306,16 @@ class DarwinHostTelemetryCollector:
             "platform": {
                 "os": "darwin",
                 "psi_native": False,
+                "live_mach_syscalls": live_mach,
                 "privilege_tier": "ELEVATED_FULL",
                 "tcp_telemetry_source": "DARWIN_PROC_PIDFDINFO",
                 "provenance": {
                     "psi": "synthesized: darwin kern.memorystatus_vm_pressure_level + iokit",
-                    "memory": "measured: mach host_statistics64(HOST_VM_INFO64)",
+                    "memory": (
+                        "measured: mach host_statistics64(HOST_VM_INFO64)"
+                        if live_mach
+                        else "synthesized: darwin vm_statistics64 cross-platform harness"
+                    ),
                     "disk": "measured: IOKit IOBlockStorageDriver Statistics",
                     "network.sockets": "measured: libproc proc_pidfdinfo(PROC_PIDFDSOCKETINFO)",
                 },
@@ -250,7 +331,7 @@ class DarwinHostTelemetryCollector:
             "storage": {
                 "await_ms": 1.8,
                 "util_pct": 11.2,
-                "filesys_full_pct": 48.5,
+                "filesys_full_pct": fs_full_pct,
             },
             "network": {
                 "retrans_pct": 0.01,

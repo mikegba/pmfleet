@@ -80,6 +80,11 @@ class HostInventoryRecord:
     kev_cves: List[str] = field(default_factory=list)
     failed_controls: List[str] = field(default_factory=list)
     pending_reboot: bool = False
+    days_to_eos: int = 390
+    patch_latency_days: float = 1.5
+    vm_uuid: str = ""
+    esxi_host: str = ""
+    k8s_cluster: str = ""
 
     def clone(self) -> "HostInventoryRecord":
         """Return an isolated copy of this host record for lock-free scenario evaluation."""
@@ -126,6 +131,11 @@ class HostInventoryRecord:
             kev_cves=list(self.kev_cves),
             failed_controls=list(self.failed_controls),
             pending_reboot=self.pending_reboot,
+            days_to_eos=self.days_to_eos,
+            patch_latency_days=self.patch_latency_days,
+            vm_uuid=self.vm_uuid,
+            esxi_host=self.esxi_host,
+            k8s_cluster=self.k8s_cluster,
         )
 
     def accounting_bucket(self, now: Optional[float] = None) -> str:
@@ -359,6 +369,10 @@ class FleetRegistry:
                     rec.pending_reboot = bool(patch_blk.get("reboot_pending"))
                 if isinstance(patch_blk.get("kev_cves"), list):
                     rec.kev_cves = [html.escape(str(c)[:64], quote=True) for c in patch_blk["kev_cves"][:10]]
+                if rec.kev_cves:
+                    rec.lens3_patch = "Critically exposed"
+                elif rec.pending_reboot and rec.lens3_patch == "Patched":
+                    rec.lens3_patch = "Exposed"
             sec_blk = posture.get("security")
             if isinstance(sec_blk, dict) and isinstance(sec_blk.get("failed_controls"), list):
                 rec.failed_controls = [html.escape(str(c)[:128], quote=True) for c in sec_blk["failed_controls"][:10]]
