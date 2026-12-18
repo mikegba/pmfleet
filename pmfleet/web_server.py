@@ -154,6 +154,7 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                 role_f = qs.get("role", ["all"])[0]
                 az_f = qs.get("az", ["all"])[0]
                 slo_f = qs.get("slo", ["all"])[0]
+                posture_f = qs.get("posture", ["all"])[0]
                 search_q = qs.get("search", [""])[0]
                 scenario = qs.get("scenario", ["live"])[0]
                 try:
@@ -166,6 +167,7 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                     role_filter=role_f,
                     az_filter=az_f,
                     slo_filter=slo_f,
+                    posture_filter=posture_f,
                     search_regex=search_q,
                     scenario=scenario,
                     window_sec=win_sec,
@@ -283,9 +285,10 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
             metrics = data.get("metrics") or {}
             slis = data.get("slis") or {}
             provenance = data.get("provenance") or {}
+            posture = data.get("posture") if isinstance(data.get("posture"), dict) else None
 
             coll: FleetTelemetryCollector = getattr(self.server, "collector", _COLLECTOR)
-            ok, msg = coll.registry.ingest_edge_heartbeat(
+            ok, msg = coll.ingest_edge_heartbeat(
                 host_id,
                 machine_id=machine_id,
                 hostname=hostname,
@@ -295,6 +298,7 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                 slis=slis,
                 provenance=provenance,
                 psi_native=bool(data.get("psi_native", False)),
+                posture=posture,
             )
             status_code = 200 if ok else 409
             self._safe_write(

@@ -151,6 +151,7 @@
   <script>
     let activeModule = "storage";
     let activeScenario = "live";
+    let activePosture = "all";
     let pinnedHostId = null;
     let lastSnap = null;
     let catalog = {};
@@ -187,6 +188,11 @@
       else if (scen === "san_brownout") activeModule = "storage";
       else if (scen === "vip_retrans") activeModule = "network";
       else if (scen === "dark_partition") activeModule = "telemetry";
+      fetchSummary();
+    }
+
+    function setPostureFilter(posture) {
+      activePosture = (activePosture === posture) ? "all" : posture;
       fetchSummary();
     }
 
@@ -292,6 +298,7 @@
           : "px-2.5 py-0.5 rounded-lg border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200";
       });
 
+      const exp = d.exposure_summary || {};
       document.getElementById("dark-accounting-strip").innerHTML = `
         <span class="px-2 py-0.5 rounded border ${acct.quorum_ok ? 'verdict-ok' : 'verdict-unknown'} font-bold">
           Quorum: ${acct.completeness_pct}% (${acct.n_reporting_fresh}/${acct.n_active_expected})
@@ -299,6 +306,18 @@
         <span class="px-2 py-0.5 rounded border ${acct.includes_modelled ? 'bg-purple-500/15 text-purple-300 border-purple-500/30' : 'verdict-ok'}">
           ${acct.includes_modelled ? `INCLUDES MODELLED TELEMETRY (${acct.n_modelled_psi} proxy / ${acct.n_measured_psi} native PSI)` : '100% MEASURED PSI'}
         </span>
+        <button onclick="setPostureFilter('eol')" class="px-2 py-0.5 rounded border ${activePosture === 'eol' ? 'border-sky-400 bg-sky-500/20 text-white' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'} font-bold" title="Lens 2 Software Currency EOL">
+          EOL: ${exp.lens2_eol ?? 0}
+        </button>
+        <button onclick="setPostureFilter('kev')" class="px-2 py-0.5 rounded border ${activePosture === 'kev' ? 'border-sky-400 bg-sky-500/20 text-white' : 'border-rose-500/40 bg-rose-500/10 text-rose-300'} font-bold" title="Lens 3 CISA KEV / Critical Exposure">
+          KEV: ${exp.lens3_kev_critical ?? 0}
+        </button>
+        <button onclick="setPostureFilter('reboot_pending')" class="px-2 py-0.5 rounded border ${activePosture === 'reboot_pending' ? 'border-sky-400 bg-sky-500/20 text-white' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'} font-bold" title="Lens 3 Installed Patch Pending Reboot">
+          Reboot Req: ${exp.lens3_pending_reboot ?? 0}
+        </button>
+        <button onclick="setPostureFilter('config_risk')" class="px-2 py-0.5 rounded border ${activePosture === 'config_risk' ? 'border-sky-400 bg-sky-500/20 text-white' : 'border-sky-500/40 bg-sky-500/10 text-sky-300'} font-bold" title="Lens 4 Fragile/Hazardous Config">
+          Config Risk: ${(exp.lens4_hazardous ?? 0) + (exp.lens4_fragile ?? 0)}
+        </button>
       `;
 
       // Left 5 cols: Two-Tier Good-Minute SLO Cards
@@ -447,7 +466,7 @@
       const roleF = document.getElementById("filter-role").value;
       const azF = document.getElementById("filter-az").value;
       const winF = document.getElementById("select-window").value;
-      const res = await fetch(`/api/fleet/summary?os=${encodeURIComponent(osF)}&role=${encodeURIComponent(roleF)}&az=${encodeURIComponent(azF)}&scenario=${encodeURIComponent(activeScenario)}&window=${encodeURIComponent(winF)}`, { cache: "no-store" });
+      const res = await fetch(`/api/fleet/summary?os=${encodeURIComponent(osF)}&role=${encodeURIComponent(roleF)}&az=${encodeURIComponent(azF)}&posture=${encodeURIComponent(activePosture)}&scenario=${encodeURIComponent(activeScenario)}&window=${encodeURIComponent(winF)}`, { cache: "no-store" });
       if (!res.ok) return;
       const raw = escapeApiStrings(await res.json());
       renderApp1(raw);

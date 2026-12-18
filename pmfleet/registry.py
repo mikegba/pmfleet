@@ -4,15 +4,24 @@ Cohort Quorum Interlocks, Maintenance Token Tracking, and Holistic Verdict Ladde
 
 from __future__ import annotations
 
+import html
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, FrozenSet, List, Optional, Tuple
 
 from .sketches import MASK_64, popcnt_64, push_minute_bit
 
 STALE_THRESHOLD_SEC = 30.0
 DARK_THRESHOLD_SEC = 300.0
 QUORUM_MIN_FRACTION = 0.80
+
+VALID_LENS_STATES: Dict[str, FrozenSet[str]] = {
+    "software": frozenset({"Current", "Lagging", "End of life"}),
+    "patch": frozenset({"Patched", "Exposed", "Critically exposed"}),
+    "config": frozenset({"Sound", "Fragile", "Hazardous"}),
+    "security": frozenset({"Hardened", "Baseline", "Weak"}),
+    "observability": frozenset({"Diagnosable", "Partial", "Blind"}),
+}
 
 
 @dataclass
@@ -295,6 +304,7 @@ class FleetRegistry:
         privilege_tier: str = "ELEVATED_FULL",
         tcp_telemetry_source: str = "ESTATS",
         psi_native: bool = False,
+        posture: Optional[Dict[str, object]] = None,
         now: Optional[float] = None,
     ) -> Tuple[bool, str]:
         """Validate composite identity tuple (machine_id, hostname, os_kind, boot_id) and update state."""
@@ -324,6 +334,34 @@ class FleetRegistry:
         rec.privilege_tier = privilege_tier
         rec.tcp_telemetry_source = tcp_telemetry_source
         rec.psi_native = psi_native
+
+        if isinstance(posture, dict):
+            lenses = posture.get("lenses")
+            if isinstance(lenses, dict):
+                sw_v = lenses.get("software")
+                if isinstance(sw_v, str) and sw_v in VALID_LENS_STATES["software"]:
+                    rec.lens2_software = sw_v
+                pa_v = lenses.get("patch")
+                if isinstance(pa_v, str) and pa_v in VALID_LENS_STATES["patch"]:
+                    rec.lens3_patch = pa_v
+                cf_v = lenses.get("config")
+                if isinstance(cf_v, str) and cf_v in VALID_LENS_STATES["config"]:
+                    rec.lens4_config = cf_v
+                sc_v = lenses.get("security")
+                if isinstance(sc_v, str) and sc_v in VALID_LENS_STATES["security"]:
+                    rec.lens5_security = sc_v
+                ob_v = lenses.get("observability")
+                if isinstance(ob_v, str) and ob_v in VALID_LENS_STATES["observability"]:
+                    rec.lens6_observability = ob_v
+            patch_blk = posture.get("patch")
+            if isinstance(patch_blk, dict):
+                if "reboot_pending" in patch_blk:
+                    rec.pending_reboot = bool(patch_blk.get("reboot_pending"))
+                if isinstance(patch_blk.get("kev_cves"), list):
+                    rec.kev_cves = [html.escape(str(c)[:64], quote=True) for c in patch_blk["kev_cves"][:10]]
+            sec_blk = posture.get("security")
+            if isinstance(sec_blk, dict) and isinstance(sec_blk.get("failed_controls"), list):
+                rec.failed_controls = [html.escape(str(c)[:128], quote=True) for c in sec_blk["failed_controls"][:10]]
 
         # Preserve last-gasp snapshot in case host subsequently goes dark (Contract F3/F8)
         rec.last_gasp_snapshot = {

@@ -234,7 +234,89 @@ class FleetTelemetryCollector:
                         "rack": rack,
                     },
                 )
+                self._sync_posture_bitmaps(rec)
                 idx += 1
+
+    @staticmethod
+    def _host_posture_tags(rec: HostInventoryRecord) -> List[str]:
+        tags: List[str] = []
+        if rec.lens2_software in ("End of life", "Lagging"):
+            tags.append("eol")
+        if rec.lens3_patch == "Critically exposed" or rec.kev_cves:
+            tags.append("kev")
+        if rec.pending_reboot or rec.lens3_patch == "Exposed":
+            tags.append("reboot_pending")
+        if rec.lens4_config in ("Hazardous", "Fragile"):
+            tags.append("config_risk")
+        if rec.lens5_security in ("Weak", "Baseline"):
+            tags.append("weak_security")
+        if rec.lens6_observability in ("Blind", "Partial"):
+            tags.append("partial_obs")
+        if not tags:
+            tags.append("nominal")
+        return tags
+
+    def _sync_posture_bitmaps(self, rec: HostInventoryRecord) -> None:
+        self.bitmap_index.set_dynamic_tags(
+            rec.host_id,
+            "posture",
+            self._host_posture_tags(rec),
+            ["eol", "kev", "reboot_pending", "config_risk", "weak_security", "partial_obs", "nominal"],
+        )
+
+    def ingest_edge_heartbeat(
+        self,
+        host_id: str,
+        *,
+        machine_id: str,
+        hostname: str,
+        os_kind: str,
+        boot_id: str,
+        metrics: Dict[str, Optional[float]],
+        slis: Dict[str, Optional[bool]],
+        provenance: Dict[str, str],
+        psi_native: bool = False,
+        posture: Optional[Dict[str, object]] = None,
+        now: Optional[float] = None,
+    ) -> Tuple[bool, str]:
+        """Thread-safe edge heartbeat & Plane C posture ingestion updating both registry and bitmap index."""
+        with self._lock:
+            is_new = host_id not in self.registry.hosts
+            ok, msg = self.registry.ingest_edge_heartbeat(
+                host_id,
+                machine_id=machine_id,
+                hostname=hostname,
+                os_kind=os_kind,
+                boot_id=boot_id,
+                metrics=metrics,
+                slis=slis,
+                provenance=provenance,
+                psi_native=psi_native,
+                posture=posture,
+                now=now,
+            )
+            if ok:
+                rec = self.registry.hosts[host_id]
+                if is_new:
+                    self.bitmap_index.assign_host(
+                        host_id,
+                        {
+                            "os": rec.os_kind,
+                            "role": rec.role,
+                            "region": rec.region,
+                            "az": rec.az,
+                            "rack": rec.rack,
+                        },
+                    )
+                any_bad = any(v is False for v in rec.latest_slis.values())
+                self.bitmap_index.set_dynamic_tag(
+                    host_id,
+                    "slo_state",
+                    "bad" if any_bad else "good",
+                    ["good", "bad", "stale", "dark"],
+                )
+                self._sync_posture_bitmaps(rec)
+            return ok, msg
 
     def start_sampler(self, interval_sec: float = 1.0) -> None:
         if self._sampler_thread is not None and self._sampler_thread.is_alive():
@@ -316,6 +398,23 @@ class FleetTelemetryCollector:
             state_counts = net.get("state_counts")
             if isinstance(state_counts, dict) and isinstance(state_counts.get("CLOSE-WAIT"), (int, float)):
                 rec.latest_metrics["socket.close_wait"] = float(state_counts["CLOSE-WAIT"])
+            posture_blk = data.get("posture")
+            if isinstance(posture_blk, dict):
+                self.registry.ingest_edge_heartbeat(
+                    target_host_id,
+                    machine_id=rec.machine_id,
+                    hostname=rec.hostname,
+                    os_kind=rec.os_kind,
+                    boot_id=rec.boot_id,
+                    metrics=rec.latest_metrics,
+                    slis=rec.latest_slis,
+                    provenance=rec.latest_provenance,
+                    psi_native=rec.psi_native,
+                    tcp_telemetry_source=rec.tcp_telemetry_source,
+                    posture=posture_blk,
+                    now=now,
+                )
+                self._sync_posture_bitmaps(rec)
             rec.last_sample_ts = now
         return True
 
@@ -495,6 +594,7 @@ class FleetTelemetryCollector:
         role_filter: str = "all",
         az_filter: str = "all",
         slo_filter: str = "all",
+        posture_filter: str = "all",
         search_regex: str = "",
         scenario: str = "live",
         window_sec: int = 300,
@@ -514,6 +614,8 @@ class FleetTelemetryCollector:
                 filters["az"] = az_filter
             if slo_filter and slo_filter.lower() != "all":
                 filters["slo_state"] = slo_filter.lower()
+            if posture_filter and posture_filter.lower() != "all":
+                filters["posture"] = posture_filter.lower()
 
             matched_mask = self.bitmap_index.query_bitmap(filters)
             matched_ids = self.bitmap_index.bitmap_to_hosts(matched_mask)
@@ -658,6 +760,7 @@ class FleetTelemetryCollector:
                     "role": role_filter,
                     "az": az_filter,
                     "slo": slo_filter,
+                    "posture": posture_filter,
                     "search": search_regex,
                     "scenario": scenario,
                     "window_sec": window_sec,

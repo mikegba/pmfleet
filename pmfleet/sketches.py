@@ -258,6 +258,9 @@ class CohortBitmapIndex:
         return bit_idx
 
     def set_dynamic_tag(self, host_id: str, dim: str, val: str, all_values_in_dim: Sequence[str]) -> None:
+        self.set_dynamic_tags(host_id, dim, [val], all_values_in_dim)
+
+    def set_dynamic_tags(self, host_id: str, dim: str, vals: Sequence[str], all_values_in_dim: Sequence[str]) -> None:
         bit_idx = self._host_to_bit.get(host_id)
         if bit_idx is None:
             return
@@ -267,8 +270,10 @@ class CohortBitmapIndex:
             k = f"{dim}:{v}"
             if k in self._tag_bitmaps:
                 self._tag_bitmaps[k] &= inv_mask
-        target_key = f"{dim}:{val}"
-        self._tag_bitmaps[target_key] = self._tag_bitmaps.get(target_key, 0) | bit_mask
+        for val in vals:
+            if val:
+                target_key = f"{dim}:{val}"
+                self._tag_bitmaps[target_key] = self._tag_bitmaps.get(target_key, 0) | bit_mask
 
     def query_bitmap(self, filters: Optional[Dict[str, str]] = None) -> int:
         mask = self._all_mask

@@ -91,6 +91,40 @@ class TestFleetSloAndAttribution(unittest.TestCase):
                 snap_vip["tcp_topology"]["primary_verdict"],  # type: ignore[index]
                 "SHARED_DOWNSTREAM_VIP_OVERLOAD",
             )
+
+            # 4. Roaring Bitmap Posture Filtering (F-BL-POSTURE-2) & Plane C Ingest (F-BL-POSTURE-1)
+            snap_eol = coll.view_fleet_snapshot(posture_filter="eol")
+            self.assertEqual(snap_eol["accounting"]["n_expected"], 1)  # type: ignore[index]
+            snap_kev = coll.view_fleet_snapshot(posture_filter="kev", rbac_authorized=True)
+            self.assertEqual(snap_kev["accounting"]["n_expected"], 1)  # type: ignore[index]
+            self.assertIn("CVE-2024-38063", snap_kev["worst_hosts"][0]["kev_cves"])  # type: ignore[index]
+            # Multi-facet posture tag check: idx==12 (KEV + pending_reboot) and idx==14 (Exposed + pending_reboot)
+            snap_reboot = coll.view_fleet_snapshot(posture_filter="reboot_pending")
+            self.assertEqual(snap_reboot["accounting"]["n_expected"], 2)  # type: ignore[index]
+
+            # Dynamic Plane C ingest syncs bitmap_index and rejects invalid lens enum values
+            ok, _ = coll.ingest_edge_heartbeat(
+                "edge-dyn-01",
+                machine_id="mach-dyn-01",
+                hostname="edge-dyn-01.internal",
+                os_kind="linux",
+                boot_id="b-01",
+                metrics={"cpu.busy_pct": 12.0},
+                slis={"SLI-A4": True},
+                provenance={"psi": "measured"},
+                psi_native=True,
+                posture={
+                    "lenses": {"software": "End of life", "config": "<script>evil</script>"},
+                    "patch": {"reboot_pending": True, "kev_cves": ["CVE-2025-0001"]},
+                },
+            )
+            self.assertTrue(ok)
+            rec_dyn = coll.get_host_snapshot("edge-dyn-01")
+            assert rec_dyn is not None
+            self.assertEqual(rec_dyn.lens2_software, "End of life")
+            self.assertEqual(rec_dyn.lens4_config, "Sound", "invalid enum rejected")
+            self.assertEqual(coll.view_fleet_snapshot(posture_filter="eol")["accounting"]["n_expected"], 2)  # type: ignore[index]
+            self.assertEqual(coll.view_fleet_snapshot(posture_filter="kev")["accounting"]["n_expected"], 2)  # type: ignore[index]
         finally:
             coll.close()
 
