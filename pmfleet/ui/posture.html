@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>pmfleet — Six-Lens Weekly Posture, Lifecycle &amp; Cross-Layer Review (/posture)</title>
   <link rel="stylesheet" href="/static/tailwind.css" />
+  <script src="/static/shared_ux.js"></script>
   <style>
     body {
       background-color: #070a0f;
@@ -13,64 +14,293 @@
     }
     .panel-card { background: rgba(15, 22, 34, 0.92); border-color: rgba(51, 65, 85, 0.65); }
     .verdict-ok { background: rgba(16, 185, 129, 0.14); color: #34d399; border-color: rgba(16, 185, 129, 0.4); }
+    .verdict-watch { background: rgba(2, 132, 199, 0.16); color: #38bdf8; border-color: rgba(56, 189, 248, 0.45); }
     .verdict-warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border-color: rgba(245, 158, 11, 0.45); }
     .verdict-crit { background: rgba(244, 63, 94, 0.18); color: #fb7185; border-color: rgba(244, 63, 94, 0.5); }
-    .verdict-unknown { background: rgba(100, 116, 139, 0.22); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.45); }
+    .verdict-unknown { background: rgba(163, 113, 247, 0.2); color: #c4b5fd; border-color: rgba(163, 113, 247, 0.5); }
+    .lens-card-active { outline: 2px solid #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22); }
+    .posture-row-clickable { cursor: pointer; }
+    .posture-row-clickable:hover { border-color: rgba(56, 189, 248, 0.65); background: rgba(30, 41, 59, 0.95); }
   </style>
 </head>
 <body class="min-h-screen p-3 antialiased">
-  <div class="w-full max-w-[3840px] mx-auto space-y-3">
-    <header class="panel-card border rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2.5">
-        <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">
-          SIX-LENS POSTURE &amp; LIFECYCLE REVIEW (1-DAY RESOLUTION • SLIDE 40)
-        </span>
-        <h1 class="text-sm font-bold text-slate-100">
-          pmfleet — What Hurts Next: Software Currency, Patch/KEV Latency, Config Risk, Security &amp; Cross-Layer Joins
-        </h1>
+  <div class="w-full max-w-[3840px] mx-auto space-y-2.5">
+
+    <!-- BAND 0: UNIFIED PMFLEET HEADER SHELL & COHORT FILTER BAR -->
+    <header id="band-0" class="panel-card border rounded-xl px-4 py-2.5 space-y-2 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+            pmfleet • APP 3 SIX-LENS POSTURE &amp; LIFECYCLE REVIEW
+          </span>
+          <h1 class="text-sm font-bold text-slate-100">
+            What Hurts Next: Software Currency, Patch/KEV Latency, Config Risk, Security &amp; Cross-Layer Joins
+          </h1>
+          <span id="posture-ts" class="text-[10px] font-mono text-slate-400"></span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <nav class="flex items-center gap-1" aria-label="pmfleet views">
+            <a id="nav-pill" data-preserve-query="true" href="/" class="px-2.5 py-1 rounded-lg font-bold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 transition">App 1: Pill</a>
+            <a id="nav-slo" data-preserve-query="true" href="/slo" class="px-2.5 py-1 rounded-lg font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">App 2: 9-Band SLO</a>
+            <a id="nav-posture" data-preserve-query="true" href="/posture" class="px-2.5 py-1 rounded-lg font-bold bg-purple-500/25 text-purple-200 border border-purple-400 transition">App 3: Posture</a>
+          </nav>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">OS:</span>
+            <select id="filter-os" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All OS</option>
+              <option value="windows" class="bg-slate-900">Windows</option>
+              <option value="linux" class="bg-slate-900">Linux</option>
+              <option value="macos" class="bg-slate-900">macOS</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Role:</span>
+            <select id="filter-role" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All Roles</option>
+              <option value="sql-prod" class="bg-slate-900">sql-prod</option>
+              <option value="k8s-worker" class="bg-slate-900">k8s-worker</option>
+              <option value="iis-edge" class="bg-slate-900">iis-edge</option>
+              <option value="macos-ci" class="bg-slate-900">macos-ci</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">AZ:</span>
+            <select id="filter-az" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All AZs</option>
+              <option value="use1-az1" class="bg-slate-900">use1-az1</option>
+              <option value="use1-az2" class="bg-slate-900">use1-az2</option>
+              <option value="apse2-az1" class="bg-slate-900">apse2-az1</option>
+              <option value="usw2-az1" class="bg-slate-900">usw2-az1</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">SLO:</span>
+            <select id="filter-slo" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All SLO</option>
+              <option value="Good" class="bg-slate-900">Good</option>
+              <option value="Bad" class="bg-slate-900">Bad</option>
+              <option value="Unknown" class="bg-slate-900">Unknown</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Posture:</span>
+            <select id="filter-posture" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All Posture</option>
+              <option value="Healthy" class="bg-slate-900">Healthy</option>
+              <option value="Watch" class="bg-slate-900">Watch</option>
+              <option value="At risk" class="bg-slate-900">At risk</option>
+              <option value="Unhealthy" class="bg-slate-900">Unhealthy</option>
+              <option value="Unknown" class="bg-slate-900">Unknown</option>
+              <option value="eol" class="bg-slate-900">EOL</option>
+              <option value="kev" class="bg-slate-900">KEV</option>
+              <option value="reboot_pending" class="bg-slate-900">Reboot Req</option>
+              <option value="config_risk" class="bg-slate-900">Config Risk</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Lens:</span>
+            <select id="filter-lens" onchange="onLensChange(this.value)" class="bg-transparent text-purple-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All 6 Lenses</option>
+              <option value="1" class="bg-slate-900">1. Resource Impact</option>
+              <option value="2" class="bg-slate-900">2. Software Currency</option>
+              <option value="3" class="bg-slate-900">3. Patch &amp; KEV</option>
+              <option value="4" class="bg-slate-900">4. Config Posture</option>
+              <option value="5" class="bg-slate-900">5. Security</option>
+              <option value="6" class="bg-slate-900">6. Observability</option>
+            </select>
+          </label>
+
+          <input id="filter-search" type="search" oninput="onSearchInput()" placeholder="Filter host / regex..."
+            class="bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 w-36" />
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Window:</span>
+            <select id="select-window" onchange="onFilterChange()" class="bg-transparent text-emerald-300 font-bold focus:outline-none cursor-pointer">
+              <option value="60" selected class="bg-slate-900">Last 1m</option>
+              <option value="300" class="bg-slate-900">Last 5m</option>
+              <option value="900" class="bg-slate-900">Last 15m</option>
+              <option value="1800" class="bg-slate-900">Last 30m</option>
+              <option value="3600" class="bg-slate-900">Last 1h</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Rate:</span>
+            <select id="select-refresh" onchange="onRefreshChange(this.value)" class="bg-transparent text-emerald-300 font-bold focus:outline-none cursor-pointer">
+              <option value="1000" class="bg-slate-900">1s</option>
+              <option value="2000" class="bg-slate-900">2s</option>
+              <option value="5000" class="bg-slate-900">5s</option>
+              <option value="10000" selected class="bg-slate-900">10s</option>
+              <option value="0" class="bg-slate-900">Paused</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Scenario:</span>
+            <select id="select-scenario" onchange="onFilterChange()" class="bg-transparent text-amber-300 font-bold focus:outline-none cursor-pointer">
+              <option value="live" class="bg-slate-900">Live Fleet</option>
+              <option value="healthy" class="bg-slate-900">Healthy</option>
+              <option value="windows_dpc_cohort" class="bg-slate-900">Windows DPC Cohort</option>
+              <option value="san_brownout" class="bg-slate-900">AZ Storage Brownout</option>
+              <option value="storage_san_brownout" class="bg-slate-900">Storage SAN Brownout</option>
+              <option value="vip_retrans" class="bg-slate-900">Shared VIP Loss</option>
+              <option value="dark_partition" class="bg-slate-900">Dark/Stale Partition</option>
+            </select>
+          </label>
+
+          <button id="toggle-wallboard" type="button" onclick="toggleWallboard()" class="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 font-bold transition">
+            Wallboard Lock
+          </button>
+
+          <button id="btn-glossary" type="button" onclick="toggleGlossary()" class="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 text-sky-400 hover:bg-slate-800 font-bold transition">
+            Glossary ?
+          </button>
+
+          <span id="poll-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">Live 10s</span>
+        </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
-        <span id="rbac-badge" class="px-2 py-0.5 rounded border"></span>
-        <a href="/slo" class="px-2.5 py-1 rounded-lg font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">
-          ← Live 9-Band Fleet SLO Cockpit (/slo)
-        </a>
-        <a href="/" class="px-2.5 py-1 rounded-lg font-bold bg-slate-800 text-sky-300 border border-sky-500/30">
-          ← App 1 Pill (/)
-        </a>
+
+      <!-- Line 2: sessionStorage RBAC Token Bar (F-BL-POSTURE-5 — Never serialized to URL) -->
+      <div id="rbac-bar" class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="rbac-status-badge" class="px-2 py-0.5 rounded border verdict-warn font-bold">WALLBOARD MODE (Host KEV List Redacted — F-BL-POSTURE-5)</span>
+          <span id="rbac-badge" class="hidden"></span>
+        </div>
+        <form onsubmit="submitRbacToken(event)" class="flex flex-wrap items-center gap-1.5">
+          <label for="rbac-token-input" class="text-slate-400">RBAC Elevation Token:</label>
+          <input id="rbac-token-input" type="password" autocomplete="off" placeholder="X-PMFleet-RBAC-Token..."
+            class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 w-52" />
+          <button id="rbac-unlock-btn" type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold transition">
+            🔓 Unlock KEV Details
+          </button>
+          <button id="rbac-clear-btn" type="button" onclick="clearRbacElevation()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold transition">
+            🔒 Lock / Clear
+          </button>
+        </form>
       </div>
+
+      <details id="glossary-drawer" class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 text-xs">
+        <summary class="cursor-pointer list-none flex items-center justify-between font-mono text-[11px] text-slate-300">
+          <span><strong>📖 Six-Lens Holistic Health, RBAC Redaction &amp; PSI Glossary</strong></span>
+          <span class="text-sky-400">▼ Expand / Collapse</span>
+        </summary>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 mt-2 border-t border-slate-800 text-[11px] text-slate-300 leading-relaxed">
+          <div><strong class="text-sky-300 font-mono">Six Holistic Lenses:</strong> 1. Resource Impact • 2. Software Currency (EOL/EOS) • 3. Patch &amp; Security Currency (CISA KEV, Pending Reboot) • 4. Configuration Posture (Sound/Fragile/Hazardous) • 5. Security &amp; Defensiveness (Hardened/Baseline/Weak) • 6. Observability Posture (Diagnosable/Partial/Blind).</div>
+          <div><strong class="text-emerald-300 font-mono">Holistic Verdicts:</strong> <span class="text-emerald-300 font-bold">Healthy</span> • <span class="text-sky-300 font-bold">Watch</span> • <span class="text-amber-300 font-bold">At risk</span> • <span class="text-rose-400 font-bold">Unhealthy</span> • <span class="text-purple-300 font-bold">Unknown / Blind</span> (&gt;30s stale).</div>
+          <div><strong class="text-purple-300 font-mono">RBAC &amp; PSI:</strong> Tokens are stored only in <code class="text-sky-300">sessionStorage</code> and transmitted via <code class="text-sky-300">X-PMFleet-RBAC-Token</code> (never in URLs). PSI measures wall-clock task stalls (<code class="text-sky-300">cpu.pressure</code>, <code class="text-purple-300">mem.pressure</code>, <code class="text-amber-300">io.pressure</code>).</div>
+        </div>
+      </details>
     </header>
 
+    <!-- INTERACTIVE 6-LENS SUMMARY CARDS (CLICK TO FILTER BY LENS 1..6) -->
+    <section aria-label="Six Holistic Lenses" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 text-xs font-mono">
+      <div id="lens-card-1" data-lens="1" role="button" tabindex="0" onclick="toggleLensCard('1')" onkeydown="onLensCardKey(event, '1')" class="panel-card border rounded-xl p-2.5 cursor-pointer hover:border-sky-400 transition">
+        <div class="text-[10px] text-sky-300 font-bold">LENS 1 • RESOURCE IMPACT</div>
+        <div id="lens-val-1" class="text-sm font-bold text-slate-100 mt-0.5">—</div>
+        <div class="text-[10px] text-slate-400">Cross-layer &amp; live stalls</div>
+      </div>
+      <div id="lens-card-2" data-lens="2" role="button" tabindex="0" onclick="toggleLensCard('2')" onkeydown="onLensCardKey(event, '2')" class="panel-card border rounded-xl p-2.5 cursor-pointer hover:border-sky-400 transition">
+        <div class="text-[10px] text-sky-300 font-bold">LENS 2 • SOFTWARE CURRENCY</div>
+        <div id="lens-val-2" class="text-sm font-bold text-slate-100 mt-0.5">—</div>
+        <div class="text-[10px] text-slate-400">Panel P1 • EOL &amp; EOS cliff</div>
+      </div>
+      <div id="lens-card-3" data-lens="3" role="button" tabindex="0" onclick="toggleLensCard('3')" onkeydown="onLensCardKey(event, '3')" class="panel-card border rounded-xl p-2.5 cursor-pointer hover:border-rose-400 transition">
+        <div class="text-[10px] text-rose-300 font-bold">LENS 3 • PATCH &amp; KEV</div>
+        <div id="lens-val-3" class="text-sm font-bold text-slate-100 mt-0.5">—</div>
+        <div class="text-[10px] text-slate-400">Panel P2 • KEV &amp; Reboot Req</div>
+      </div>
+      <div id="lens-card-4" data-lens="4" role="button" tabindex="0" onclick="toggleLensCard('4')" onkeydown="onLensCardKey(event, '4')" class="panel-card border rounded-xl p-2.5 cursor-pointer hover:border-amber-400 transition">
+        <div class="text-[10px] text-amber-300 font-bold">LENS 4 • CONFIG POSTURE</div>
+        <div id="lens-val-4" class="text-sm font-bold text-slate-100 mt-0.5">—</div>
+        <div class="text-[10px] text-slate-400">Panel P3 • Fault amplifiers</div>
+      </div>
+      <div id="lens-card-5" data-lens="5" role="button" tabindex="0" onclick="toggleLensCard('5')" onkeydown="onLensCardKey(event, '5')" class="panel-card border rounded-xl p-2.5 cursor-pointer hover:border-emerald-400 transition">
+        <div class="text-[10px] text-emerald-300 font-bold">LENS 5 • SECURITY</div>
+        <div id="lens-val-5" class="text-sm font-bold text-slate-100 mt-0.5">—</div>
+        <div class="text-[10px] text-slate-400">Panel P4 • Hardened/Weak</div>
+      </div>
+      <div id="lens-card-6" data-lens="6" role="button" tabindex="0" onclick="toggleLensCard('6')" onkeydown="onLensCardKey(event, '6')" class="panel-card border rounded-xl p-2.5 cursor-pointer hover:border-purple-400 transition">
+        <div class="text-[10px] text-purple-300 font-bold">LENS 6 • OBSERVABILITY</div>
+        <div id="lens-val-6" class="text-sm font-bold text-slate-100 mt-0.5">—</div>
+        <div class="text-[10px] text-slate-400">Panel P5 • PSI &amp; Blind hosts</div>
+      </div>
+    </section>
+
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
-      <section class="xl:col-span-6 panel-card border rounded-xl p-3 space-y-2">
+      <section id="panel-p1" data-panel-lens="2" class="xl:col-span-6 panel-card border rounded-xl p-3 space-y-2">
         <div class="text-xs font-bold text-sky-300 uppercase">Panel P1 — Software Currency Cliff (Lens 2: Days to End of Support)</div>
         <div id="p1-body" class="space-y-1.5 text-xs font-mono"></div>
       </section>
 
-      <section class="xl:col-span-6 panel-card border rounded-xl p-3 space-y-2">
-        <div class="text-xs font-bold text-rose-300 uppercase">Panel P2 — Patch Currency, "Installed vs. Running", CISA KEV &amp; Essential Eight</div>
+      <section id="panel-p2" data-panel-lens="3" class="xl:col-span-6 panel-card border rounded-xl p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-bold text-rose-300 uppercase">Panel P2 — Patch Currency, "Installed vs. Running", CISA KEV &amp; Essential Eight</div>
+          <span class="text-[10px] font-mono text-slate-400">Click any unredacted host row to inspect / drill down</span>
+        </div>
         <div id="p2-body" class="space-y-1.5 text-xs font-mono"></div>
       </section>
     </div>
 
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
-      <section class="xl:col-span-4 panel-card border rounded-xl p-3 space-y-2">
-        <div class="text-xs font-bold text-amber-300 uppercase">Panel P3 — Configuration Posture &amp; Fault-Amplification Leaderboard (Lens 4)</div>
+      <section id="panel-p3" data-panel-lens="4" class="xl:col-span-4 panel-card border rounded-xl p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-bold text-amber-300 uppercase">Panel P3 — Configuration Posture &amp; Fault-Amplification Leaderboard (Lens 4)</div>
+          <span class="text-[10px] font-mono text-slate-400">Click row → drawer</span>
+        </div>
         <div id="p3-body" class="space-y-1.5 text-xs font-mono"></div>
       </section>
 
-      <section class="xl:col-span-4 panel-card border rounded-xl p-3 space-y-2">
+      <section id="panel-p4-p5" data-panel-lens="5,6" class="xl:col-span-4 panel-card border rounded-xl p-3 space-y-2">
         <div class="text-xs font-bold text-emerald-300 uppercase">Panel P4 &amp; P5 — Security Containment (Lens 5) &amp; Observability Matrix (Lens 6)</div>
         <div id="p4-p5-body" class="space-y-2 text-xs font-mono"></div>
       </section>
 
-      <section class="xl:col-span-4 panel-card border rounded-xl p-3 space-y-2">
+      <section id="panel-cross-layer" data-panel-lens="1" class="xl:col-span-4 panel-card border rounded-xl p-3 space-y-2">
         <div class="text-xs font-bold text-purple-300 uppercase">Cross-Layer VMware ESXi (VM UUID) &amp; Kubernetes Cgroup Joins (Slides 22–23)</div>
         <div id="cross-layer-body" class="space-y-1.5 text-xs font-mono"></div>
       </section>
     </div>
   </div>
 
+  <!-- INLINE 50% SLIDE-OVER HOST DRAWER FOR POSTURE-TO-PMHOST DRILL-DOWN -->
+  <div id="host-drawer" class="hidden fixed inset-y-0 right-0 w-1/2 z-50 bg-slate-950/95 backdrop-blur border-l border-slate-700 shadow-2xl flex flex-col justify-between p-4">
+    <div class="space-y-3 overflow-y-auto pr-1">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-purple-500/15 text-purple-300 border border-purple-500/40">
+            POSTURE HOST DRAWER
+          </span>
+          <span id="drawer-host-title" class="text-sm font-mono font-bold text-slate-100"></span>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-mono">
+          <a id="drawer-full-link" href="http://127.0.0.1:8765/slo" class="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/50 font-bold">
+            ↗ Open Full 4K pmhost (/slo)
+          </a>
+          <button type="button" onclick="closeDrawer()" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/50 font-bold">✕ Close (Esc)</button>
+        </div>
+      </div>
+      <div id="drawer-body" class="space-y-3 text-xs font-mono"></div>
+    </div>
+  </div>
+
   <script>
+    let selectedRefreshMs = 10000;
+    let activeWallboard = "0";
+    let activeDrawerHostId = "";
+    let pendingInitialHost = "";
+    let pollTimerId = null;
+    let searchDebounceId = null;
+    let activeAbortController = null;
+    let hoverFreezeCtrl = null;
+    let lastReport = null;
+
     function escapeHtml(s) {
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -86,23 +316,267 @@
       return v;
     }
 
-    async function loadPosture() {
-      const res = await fetch("/api/fleet/posture", { cache: "no-store" });
-      if (!res.ok) return;
-      const d = escapeApiStrings(await res.json());
+    function collectUiState() {
+      return {
+        os: (document.getElementById("filter-os") || {}).value || "all",
+        role: (document.getElementById("filter-role") || {}).value || "all",
+        az: (document.getElementById("filter-az") || {}).value || "all",
+        slo: (document.getElementById("filter-slo") || {}).value || "all",
+        posture: (document.getElementById("filter-posture") || {}).value || "all",
+        lens: (document.getElementById("filter-lens") || {}).value || "all",
+        search: ((document.getElementById("filter-search") || {}).value || "").trim(),
+        window: (document.getElementById("select-window") || {}).value || "60",
+        refresh: String(selectedRefreshMs),
+        scenario: (document.getElementById("select-scenario") || {}).value || "live",
+        host: activeDrawerHostId || "",
+        wallboard: activeWallboard || "0"
+      };
+    }
 
-      const rbac = document.getElementById("rbac-badge");
-      rbac.textContent = d.rbac_authorized ? "RBAC: AUTHORIZED (KEV Target List Visible)" : "WALLBOARD MODE (Host KEV List Redacted — F-BL-POSTURE-5)";
-      rbac.className = "px-2 py-0.5 rounded border " + (d.rbac_authorized ? "verdict-ok" : "verdict-warn");
+    function hydrateFromUrl() {
+      const st = readFleetUrlState();
+      activeWallboard = st.wallboard;
+      pendingInitialHost = st.host || "";
+      selectedRefreshMs = parseInt(st.refresh, 10);
+      if (Number.isNaN(selectedRefreshMs)) selectedRefreshMs = 10000;
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal("filter-os", st.os);
+      setVal("filter-role", st.role);
+      setVal("filter-az", st.az);
+      setVal("filter-slo", st.slo);
+      setVal("filter-posture", st.posture);
+      setVal("filter-lens", st.lens);
+      setVal("filter-search", st.search);
+      setVal("select-window", st.window);
+      setVal("select-scenario", st.scenario);
+      setVal("select-refresh", String(selectedRefreshMs));
+      applyWallboardVisuals();
+      applyLensFilterVisuals(st.lens);
+      PMFleetUX.updatePollStatusBadge(document.getElementById("poll-status-badge"), selectedRefreshMs, false);
+      syncFleetStateToUrl(collectUiState());
+    }
 
-      document.getElementById("p1-body").innerHTML = (d.panel_p1_software_cliff || []).map(r => `
-        <div class="p-2 rounded bg-slate-900/90 border border-slate-800 flex items-center justify-between">
-          <span><strong>${r.line}</strong> (${r.hosts} hosts • ${r.owner})</span>
-          <span class="px-2 py-0.5 rounded border ${r.state === 'End of life' ? 'verdict-crit' : 'verdict-ok'}">${r.state} (${r.min_days_to_eos}d to EOS)</span>
-        </div>
-      `).join("");
+    function applyWallboardVisuals() {
+      const btn = document.getElementById("toggle-wallboard");
+      const locked = activeWallboard === "1";
+      document.body.classList.toggle("wallboard-mode", locked);
+      if (btn) {
+        btn.textContent = locked ? "🔒 Wallboard: ON" : "Wallboard Lock";
+        btn.className = locked
+          ? "px-2 py-1 rounded-lg border border-amber-400 bg-amber-500/20 text-amber-200 font-bold transition"
+          : "px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 font-bold transition";
+      }
+    }
 
+    function applyLensFilterVisuals(lensVal) {
+      for (let i = 1; i <= 6; i++) {
+        const card = document.getElementById("lens-card-" + i);
+        if (!card) continue;
+        card.classList.toggle("lens-card-active", String(lensVal) === String(i));
+      }
+      const panels = document.querySelectorAll("[data-panel-lens]");
+      panels.forEach(p => {
+        const lenses = (p.getAttribute("data-panel-lens") || "").split(",");
+        if (!lensVal || lensVal === "all" || lenses.includes(String(lensVal))) {
+          p.classList.remove("hidden");
+        } else {
+          p.classList.add("hidden");
+        }
+      });
+    }
+
+    function onLensChange(val) {
+      applyLensFilterVisuals(val);
+      syncFleetStateToUrl(collectUiState());
+      loadPosture();
+    }
+
+    function toggleLensCard(lensNum) {
+      const sel = document.getElementById("filter-lens");
+      if (!sel) return;
+      sel.value = sel.value === String(lensNum) ? "all" : String(lensNum);
+      onLensChange(sel.value);
+    }
+
+    function onLensCardKey(ev, lensNum) {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        toggleLensCard(lensNum);
+      }
+    }
+
+    function toggleWallboard() {
+      activeWallboard = activeWallboard === "1" ? "0" : "1";
+      if (activeWallboard === "1") {
+        PMFleetUX.clearRbacToken();
+        const inp = document.getElementById("rbac-token-input");
+        if (inp) inp.value = "";
+      }
+      applyWallboardVisuals();
+      syncFleetStateToUrl(collectUiState());
+      loadPosture();
+    }
+
+    function toggleGlossary() {
+      const el = document.getElementById("glossary-drawer");
+      if (el) el.open = !el.open;
+    }
+
+    function onFilterChange() {
+      syncFleetStateToUrl(collectUiState());
+      loadPosture();
+    }
+
+    function onSearchInput() {
+      if (searchDebounceId) clearTimeout(searchDebounceId);
+      searchDebounceId = setTimeout(() => {
+        syncFleetStateToUrl(collectUiState());
+        loadPosture();
+      }, 250);
+    }
+
+    function onRefreshChange(val) {
+      const parsed = parseInt(val, 10);
+      selectedRefreshMs = Number.isNaN(parsed) ? 10000 : parsed;
+      PMFleetUX.updatePollStatusBadge(
+        document.getElementById("poll-status-badge"),
+        selectedRefreshMs,
+        hoverFreezeCtrl ? hoverFreezeCtrl.isFrozen() : false
+      );
+      syncFleetStateToUrl(collectUiState());
+      startPolling();
+      if (selectedRefreshMs > 0) loadPosture();
+    }
+
+    function submitRbacToken(ev) {
+      if (ev) ev.preventDefault();
+      const inp = document.getElementById("rbac-token-input");
+      const token = inp ? inp.value.trim() : "";
+      if (token) {
+        PMFleetUX.setRbacToken(token);
+        if (inp) inp.value = "";
+        if (activeWallboard === "1") {
+          activeWallboard = "0";
+          applyWallboardVisuals();
+          syncFleetStateToUrl(collectUiState());
+        }
+      }
+      loadPosture();
+    }
+
+    function clearRbacElevation() {
+      PMFleetUX.clearRbacToken();
+      const inp = document.getElementById("rbac-token-input");
+      if (inp) inp.value = "";
+      activeWallboard = "1";
+      applyWallboardVisuals();
+      syncFleetStateToUrl(collectUiState());
+      loadPosture();
+    }
+
+    async function openPostureHostDrawer(hostId) {
+      if (!hostId || hostId.startsWith("REDACTED")) {
+        const inp = document.getElementById("rbac-token-input");
+        if (inp) inp.focus();
+        return;
+      }
+      activeDrawerHostId = hostId;
+      syncFleetStateToUrl(collectUiState());
+      const drawer = document.getElementById("host-drawer");
+      drawer.classList.remove("hidden");
+      document.getElementById("drawer-host-title").textContent = hostId;
+      const st = collectUiState();
+      const deepUrl = buildPmhostDeepLink({
+        hostId: hostId,
+        windowSec: st.window,
+        focus: "holistic",
+        scenario: st.scenario
+      });
+      document.getElementById("drawer-full-link").href = deepUrl;
+
+      const bodyEl = document.getElementById("drawer-body");
+      bodyEl.textContent = "Loading live host posture envelope...";
+      try {
+        const headers = {};
+        const tok = PMFleetUX.getRbacToken();
+        if (tok && activeWallboard !== "1") headers["X-PMFleet-RBAC-Token"] = tok;
+        const qs = activeWallboard === "1" ? "?wallboard=1" : "";
+        const res = await fetch(`/api/fleet/host/${encodeURIComponent(hostId)}/live${qs}`, { cache: "no-store", headers });
+        if (!res.ok) {
+          bodyEl.textContent = `Unable to load details for ${hostId} (HTTP ${res.status}).`;
+          return;
+        }
+        const detail = escapeApiStrings(await res.json());
+        document.getElementById("drawer-host-title").textContent = `${detail.host_id} (${detail.hostname}) [${detail.os} / ${detail.role} / ${detail.az}]`;
+        bodyEl.innerHTML = `
+          <div class="p-3 rounded-xl panel-card border border-slate-800 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sky-300">Breadcrumb: pmfleet /posture → ${detail.role} × ${detail.az} → ${detail.host_id}</span>
+              <span class="px-2 py-0.5 rounded border verdict-warn font-bold">${detail.holistic_verdict}</span>
+            </div>
+            <div class="text-slate-300">Accounting Bucket: <strong>${detail.bucket}</strong> • Rack: ${detail.rack}</div>
+          </div>
+          <div class="p-3 rounded-xl panel-card border border-slate-800 space-y-1.5">
+            <div class="font-bold text-rose-300">CISA KEV / Security Exposures</div>
+            <div class="text-slate-200">${(detail.kev_cves && detail.kev_cves.length) ? detail.kev_cves.join(", ") : "None"}</div>
+            <div class="font-bold text-amber-300 pt-1">Failed Configuration Controls</div>
+            <div class="text-slate-200">${(detail.failed_controls && detail.failed_controls.length) ? detail.failed_controls.join(", ") : "None"}</div>
+          </div>
+        `;
+      } catch (_e) {
+        bodyEl.textContent = `Failed to reach /api/fleet/host/${hostId}/live`;
+      }
+    }
+
+    function closeDrawer() {
+      document.getElementById("host-drawer").classList.add("hidden");
+      if (activeDrawerHostId) {
+        activeDrawerHostId = "";
+        syncFleetStateToUrl(collectUiState());
+      }
+    }
+
+    function renderPostureReport(d) {
+      lastReport = d;
+      const tsEl = document.getElementById("posture-ts");
+      if (tsEl) tsEl.textContent = d.timestamp || "";
+
+      const rbac = document.getElementById("rbac-status-badge");
+      if (d.rbac_authorized) {
+        rbac.textContent = "RBAC: AUTHORIZED (KEV Target List Visible)";
+        rbac.className = "px-2 py-0.5 rounded border verdict-ok font-bold";
+      } else if (d.token_rejected) {
+        rbac.textContent = "🔒 Redacted (Invalid Token — Showing Safe Summary)";
+        rbac.className = "px-2 py-0.5 rounded border verdict-crit font-bold";
+      } else {
+        rbac.textContent = "WALLBOARD MODE (Host KEV List Redacted — F-BL-POSTURE-5)";
+        rbac.className = "px-2 py-0.5 rounded border verdict-warn font-bold";
+      }
+
+      const hv = d.holistic_verdict_counts || {};
+      const p1 = d.panel_p1_software_cliff || [];
       const p2 = d.panel_p2_patch_and_kev || {};
+      const p3 = d.panel_p3_config_posture || [];
+      const p4 = d.panel_p4_security_containment || {};
+      const p5 = d.panel_p5_observability_matrix || {};
+
+      document.getElementById("lens-val-1").textContent = `${(hv["Unhealthy"] || 0)} Unhealthy • ${(hv["At risk"] || 0)} At risk`;
+      document.getElementById("lens-val-2").textContent = `${p1.filter(r => r.state === "End of life").length} EOL / ${p1.length} OS lines`;
+      document.getElementById("lens-val-3").textContent = `${p2.open_kev_hosts ?? 0} KEV • ${p2.pending_reboot_hosts ?? 0} Reboot`;
+      document.getElementById("lens-val-4").textContent = `${p3.length} Risk Findings`;
+      document.getElementById("lens-val-5").textContent = `${p4.hardened ?? 0} Hardened / ${p4.weak ?? 0} Weak`;
+      document.getElementById("lens-val-6").textContent = `${p5.diagnosable_hosts ?? 0}/${p5.total_hosts ?? 0} Diagnosable`;
+
+      document.getElementById("p1-body").innerHTML = p1.length
+        ? p1.map(r => `
+            <div class="p-2 rounded bg-slate-900/90 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <span><strong>${r.line}</strong> (${r.hosts} hosts • ${r.owner})</span>
+              <span class="px-2 py-0.5 rounded border ${r.state === 'End of life' ? 'verdict-crit' : 'verdict-ok'}">${r.state} (${r.min_days_to_eos}d to EOS)</span>
+            </div>
+          `).join("")
+        : `<div class="text-slate-400">No software lines match current filters.</div>`;
+
+      const st = collectUiState();
       document.getElementById("p2-body").innerHTML = `
         <div class="grid grid-cols-3 gap-2">
           <div class="p-2 rounded bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">Open CISA KEV Hosts</div><div class="text-sm font-bold text-rose-400">${p2.open_kev_hosts ?? 0}</div></div>
@@ -110,24 +584,40 @@
           <div class="p-2 rounded bg-slate-900 border border-slate-800"><div class="text-[10px] text-slate-400">Patch Latency P50 / P99</div><div class="text-sm font-bold text-sky-300">${p2.patch_latency_p50_days ?? 0}d / ${p2.patch_latency_p99_days ?? 0}d</div></div>
         </div>
         <div class="space-y-1 pt-1">
-          ${(p2.affected_hosts || []).map(h => `
-            <div class="p-1.5 rounded bg-slate-900/80 border border-rose-500/30 flex items-center justify-between">
-              <span>${h.host_id} (${h.role}) • Reboot Req: ${h.pending_reboot}</span>
-              <span class="text-rose-300">${(h.kev_cves || []).join(", ")}</span>
+          ${(p2.affected_hosts || []).map(h => {
+            const unredacted = h.host_id && !String(h.host_id).startsWith("REDACTED");
+            const deepUrl = unredacted ? escapeHtml(buildPmhostDeepLink({ hostId: h.host_id, windowSec: st.window, focus: "holistic", scenario: st.scenario })) : "";
+            return `
+            <div data-host-id="${h.host_id}" role="button" tabindex="0" class="posture-row-clickable p-2 rounded bg-slate-900/80 border border-rose-500/30 flex flex-wrap items-center justify-between gap-2 transition">
+              <span><strong>${h.host_id}</strong> (${h.role}) • Reboot Req: ${h.pending_reboot}</span>
+              <div class="flex items-center gap-2">
+                <span class="text-rose-300">${(h.kev_cves || []).join(", ")}</span>
+                ${unredacted ? `<a href="${deepUrl}" class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold">↗ pmhost</a>` : ""}
+              </div>
             </div>
-          `).join("")}
+          `; }).join("") || `<div class="text-slate-400">No KEV or pending-reboot hosts match current filters.</div>`}
         </div>
       `;
 
-      document.getElementById("p3-body").innerHTML = (d.panel_p3_config_posture || []).map(f => `
-        <div class="p-2 rounded bg-slate-900/90 border border-amber-500/30 space-y-0.5">
-          <div class="flex items-center justify-between font-bold text-amber-300"><span>${f.host_id} (${f.owner})</span><span>${f.state}</span></div>
-          <div class="text-[10px] text-slate-300">Amplifies Lens 1: ${f.amplifies_lens1}</div>
-        </div>
-      `).join("");
+      document.getElementById("p3-body").innerHTML = p3.length
+        ? p3.map(f => {
+            const unredacted = f.host_id && !String(f.host_id).startsWith("REDACTED");
+            const deepUrl = unredacted ? escapeHtml(buildPmhostDeepLink({ hostId: f.host_id, windowSec: st.window, focus: "holistic", scenario: st.scenario })) : "";
+            return `
+            <div data-host-id="${f.host_id}" role="button" tabindex="0" class="posture-row-clickable p-2 rounded bg-slate-900/90 border border-amber-500/30 space-y-1 transition">
+              <div class="flex flex-wrap items-center justify-between gap-2 font-bold text-amber-300">
+                <span>${f.host_id} (${f.owner})</span>
+                <div class="flex items-center gap-2">
+                  <span>${f.state}</span>
+                  ${unredacted ? `<a href="${deepUrl}" class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold text-[10px]">↗ pmhost</a>` : ""}
+                </div>
+              </div>
+              <div class="text-[10px] text-slate-300">Amplifies Lens 1: ${f.amplifies_lens1}</div>
+              ${(f.controls && f.controls.length) ? `<div class="text-[10px] text-rose-300">Failed Controls: ${f.controls.join(", ")}</div>` : ""}
+            </div>
+          `; }).join("")
+        : `<div class="text-slate-400">No configuration posture findings match current filters.</div>`;
 
-      const p4 = d.panel_p4_security_containment || {};
-      const p5 = d.panel_p5_observability_matrix || {};
       document.getElementById("p4-p5-body").innerHTML = `
         <div class="p-2 rounded bg-slate-900 border border-slate-800">
           <div class="font-bold text-emerald-300">Lens 5 Security Containment</div>
@@ -140,12 +630,104 @@
       `;
 
       const xl = d.cross_layer_infrastructure || {};
-      document.getElementById("cross-layer-body").innerHTML = [
+      const xlItems = [
         ...(xl.vmware_esxi || []).map(e => `<div class="p-1.5 rounded bg-slate-900 border border-slate-800 flex items-center justify-between"><span>ESXi: ${e.esxi_host} (${e.guest_count} VMs)</span><span class="text-emerald-300">${e.verdict}</span></div>`),
         ...(xl.kubernetes_cgroups || []).map(k => `<div class="p-1.5 rounded bg-slate-900 border border-slate-800 flex items-center justify-between"><span>K8s: ${k.k8s_cluster} (${k.node_count} nodes)</span><span class="text-sky-300">${k.verdict}</span></div>`)
-      ].join("");
+      ];
+      document.getElementById("cross-layer-body").innerHTML = xlItems.length ? xlItems.join("") : `<div class="text-slate-400">No cross-layer infrastructure records match current filters.</div>`;
+
+      if (pendingInitialHost) {
+        const target = pendingInitialHost;
+        pendingInitialHost = "";
+        openPostureHostDrawer(target);
+      }
     }
+
+    async function loadPosture(fromPoll = false) {
+      const st = collectUiState();
+      const params = new URLSearchParams({
+        os: st.os,
+        role: st.role,
+        az: st.az,
+        slo: st.slo,
+        posture: st.posture,
+        lens: st.lens,
+        search: st.search,
+        scenario: st.scenario,
+        window: st.window
+      });
+      if (st.wallboard === "1") params.set("wallboard", "1");
+      const headers = {};
+      const tok = PMFleetUX.getRbacToken();
+      if (tok && st.wallboard !== "1") {
+        headers["X-PMFleet-RBAC-Token"] = tok;
+      }
+
+      if (activeAbortController) {
+        activeAbortController.abort();
+      }
+      activeAbortController = new AbortController();
+      try {
+        const res = await fetch("/api/fleet/posture?" + params.toString(), {
+          cache: "no-store",
+          headers: headers,
+          signal: activeAbortController.signal
+        });
+        if (!res.ok) return;
+        const d = escapeApiStrings(await res.json());
+        if (fromPoll && hoverFreezeCtrl && hoverFreezeCtrl.isFrozen()) {
+          hoverFreezeCtrl.setPending(() => renderPostureReport(d));
+        } else {
+          renderPostureReport(d);
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+
+    function bindPostureRowDelegation(containerId) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      el.addEventListener("click", (ev) => {
+        if (ev.target && ev.target.closest("a, button, input, select")) return;
+        const sel = window.getSelection ? window.getSelection().toString() : "";
+        if (sel && sel.trim().length > 0) return;
+        const row = ev.target && ev.target.closest("[data-host-id]");
+        if (row) openPostureHostDrawer(row.getAttribute("data-host-id"));
+      });
+      el.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        if (ev.target && ev.target.closest("a, button, input, select")) return;
+        const row = ev.target && ev.target.closest("[data-host-id]");
+        if (row) {
+          ev.preventDefault();
+          openPostureHostDrawer(row.getAttribute("data-host-id"));
+        }
+      });
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeDrawer();
+    });
+
+    function startPolling() {
+      if (pollTimerId) {
+        clearInterval(pollTimerId);
+        pollTimerId = null;
+      }
+      if (selectedRefreshMs > 0) {
+        pollTimerId = setInterval(() => loadPosture(true), selectedRefreshMs);
+      }
+    }
+
+    hydrateFromUrl();
+    bindPostureRowDelegation("p2-body");
+    bindPostureRowDelegation("p3-body");
+    hoverFreezeCtrl = bindHoverFreeze(["#p2-body", "#p3-body", "#host-drawer"], 15000, (frozen) => {
+      PMFleetUX.updatePollStatusBadge(document.getElementById("poll-status-badge"), selectedRefreshMs, frozen);
+    });
     loadPosture();
+    startPolling();
   </script>
 </body>
 </html>

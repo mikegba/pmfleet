@@ -53,14 +53,16 @@ def main() -> None:
     dash = build_fleet_dashboard()
     violations = lint_fleet_dashboard(dash)
     assert not violations, f"pmfleet Grafana lint violations: {violations}"
+    assert len(dash.get("links", [])) >= 4, f"Expected >=4 root links in pmfleet Grafana dashboard"
     write_rules_yaml()
     print("[LINT PASS] Verified pmfleet 24-col 4K Grafana dashboard & MetricsQL rules with 0 violations.")
 
-    # 2. Start isolated pmfleet server
+    # 2. Start isolated pmfleet server with test RBAC token
     port = _free_port()
     base_url = f"http://127.0.0.1:{port}"
+    rbac_secret = "pmfleet-test-rbac-2026"
     proc = subprocess.Popen(
-        [sys.executable, "-m", "pmfleet", "--port", str(port)],
+        [sys.executable, "-m", "pmfleet", "--port", str(port), "--rbac-token", rbac_secret],
         cwd=str(REPO_ROOT),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -132,14 +134,40 @@ def main() -> None:
                 assert expected_text in body_txt, f"Scenario {scen_btn} missing {expected_text!r}"
                 assert not errors2, f"App 2 error on {scen_btn}: {errors2}"
 
-            # Test Inline 50% Slide-Over pmhost Drawer
-            page2.locator("button:has-text('◧ Drawer')").first.click()
+            # Test Full-Row Click Delegation & Inline 50% Slide-Over pmhost Drawer + URL ?host= sync
+            page2.locator("#worst-hosts-tbody tr[data-host-id]").first.click()
             page2.wait_for_timeout(250)
             drawer_visible = page2.evaluate("() => !document.getElementById('host-drawer').classList.contains('hidden')")
-            assert drawer_visible, "Expected inline 50% pmhost drawer to open on click"
+            assert drawer_visible, "Expected full-row click to open inline 50% pmhost drawer"
+            assert "host=" in page2.url, f"Expected ?host= in URL when drawer opens, got {page2.url}"
             assert "Breadcrumb: pmfleet" in page2.locator("#host-drawer").inner_text()
             page2.keyboard.press("Escape")
-            page2.wait_for_timeout(100)
+            page2.wait_for_timeout(120)
+            assert "host=" not in page2.url, f"Expected ?host= cleared on Escape, got {page2.url}"
+
+            # Test Bidirectional URL State & Cross-View Link Preservation
+            page2.select_option("#filter-os", "windows")
+            page2.select_option("#select-window", "900")
+            page2.select_option("#select-refresh", "0")
+            page2.locator("#btn-windows_dpc_cohort").click()
+            page2.wait_for_timeout(200)
+            assert "os=windows" in page2.url and "window=900" in page2.url and "scenario=windows_dpc_cohort" in page2.url, (
+                f"Expected URL to reflect active filter state, got {page2.url}"
+            )
+            nav_posture_href = page2.locator("#nav-posture").get_attribute("href") or ""
+            assert "os=windows" in nav_posture_href and "window=900" in nav_posture_href, (
+                f"Expected #nav-posture href to preserve query state, got {nav_posture_href}"
+            )
+            page2.reload(wait_until="networkidle")
+            page2.wait_for_timeout(250)
+            assert page2.locator("#filter-os").input_value() == "windows"
+            assert page2.locator("#select-window").input_value() == "900"
+            assert page2.locator("#select-refresh").input_value() == "0"
+            page2.select_option("#filter-os", "all")
+            page2.select_option("#select-window", "60")
+            page2.select_option("#select-refresh", "10000")
+            page2.locator("#btn-live").click()
+            page2.wait_for_timeout(200)
 
             geom2 = page2.evaluate("""() => {
                 const b1 = document.getElementById('band-1').getBoundingClientRect();
@@ -163,7 +191,47 @@ def main() -> None:
             posture_txt = page3.inner_text("body")
             assert "WALLBOARD MODE" in posture_txt, "Expected wallboard RBAC redaction badge on /posture"
             assert "REDACTED-HOST" in posture_txt, "Expected host KEV target list to be redacted on unauthenticated /posture"
-            print("[App 3 /posture] Verified Six-Lens Weekly Posture view & F-BL-POSTURE-5 RBAC wallboard redaction.")
+
+            # Verify 6-Lens card filtering & sessionStorage RBAC token unlock + Wallboard Lock reset
+            page3.locator("#lens-card-3").click()
+            page3.wait_for_timeout(150)
+            assert "lens=3" in page3.url, f"Expected ?lens=3 in URL after clicking Lens 3 card, got {page3.url}"
+            page3.locator("#lens-card-3").click()
+            page3.wait_for_timeout(150)
+
+            page3.fill("#rbac-token-input", rbac_secret)
+            page3.click("#rbac-unlock-btn")
+            page3.wait_for_timeout(300)
+            posture_auth_txt = page3.inner_text("body")
+            assert "RBAC: AUTHORIZED" in posture_auth_txt, "Expected RBAC: AUTHORIZED after submitting valid token"
+            assert rbac_secret not in page3.url, "RBAC token must NEVER appear in URL"
+            assert page3.locator("#rbac-token-input").input_value() == "", "RBAC token input must clear after submit"
+            assert "REDACTED-HOST" not in posture_auth_txt, "Expected unredacted host IDs once RBAC authorized"
+
+            page3.click("#toggle-wallboard")
+            page3.wait_for_timeout(300)
+            posture_locked_txt = page3.inner_text("body")
+            assert "REDACTED-HOST" in posture_locked_txt, "Expected Wallboard Lock to restore redaction"
+            assert "wallboard=1" in page3.url, f"Expected wallboard=1 in URL, got {page3.url}"
+
+            # Zero clipped diagnostic text elements across all 3 views at 1920x1080 and 2880x1620
+            clip_js = """() => {
+                const clipped = [];
+                document.querySelectorAll('td, div, span, p').forEach(el => {
+                    const cs = window.getComputedStyle(el);
+                    if (cs.overflowX === 'hidden' && cs.textOverflow === 'ellipsis' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2) {
+                        clipped.push({ tag: el.tagName, text: (el.innerText || '').slice(0, 60), sw: el.scrollWidth, cw: el.clientWidth });
+                    }
+                });
+                return clipped;
+            }"""
+            for vw, vh in [(1920, 1080), (2880, 1620)]:
+                for pg_name, pg in [("/", page1), ("/slo", page2), ("/posture", page3)]:
+                    pg.set_viewport_size({"width": vw, "height": vh})
+                    pg.wait_for_timeout(120)
+                    clipped = pg.evaluate(clip_js)
+                    assert not clipped, f"{pg_name} @ {vw}x{vh} has clipped text elements: {clipped[:5]}"
+            print("[App 3 /posture] Verified Six-Lens Weekly Posture view, interactive filters, sessionStorage RBAC unlock & 0 clipped cells.")
 
             browser.close()
             print("[PMFLEET VALIDATION PASS] All Grafana CI lint & Playwright 4K E2E assertions passed with 0 errors!")

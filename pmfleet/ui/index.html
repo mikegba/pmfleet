@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>pmfleet — App 1: 4K 16:9 Fleet Control Tower Pill Bar &amp; 3-Across Diagnostic Flyouts</title>
   <link rel="stylesheet" href="/static/tailwind.css" />
+  <script src="/static/shared_ux.js"></script>
   <style>
     body {
       background-color: #090d14;
@@ -39,13 +40,18 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <nav class="flex items-center gap-1" aria-label="pmfleet views">
+            <a id="nav-pill" data-preserve-query="true" href="/" class="px-2.5 py-1 rounded-lg font-bold bg-sky-500/20 text-sky-300 border border-sky-400 transition">App 1: Pill</a>
+            <a id="nav-slo" data-preserve-query="true" href="/slo" class="px-2.5 py-1 rounded-lg font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition shadow">App 2: 9-Band SLO</a>
+            <a id="nav-posture" data-preserve-query="true" href="/posture" class="px-2.5 py-1 rounded-lg font-bold bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/40 transition">App 3: Posture</a>
+          </nav>
           <label class="flex items-center gap-1 glass-panel border rounded-lg px-2 py-1">
             <span class="text-slate-400">OS:</span>
             <select id="filter-os" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
               <option value="all" class="bg-slate-900">All OS (Tri-OS)</option>
               <option value="windows" class="bg-slate-900">Windows NT</option>
               <option value="linux" class="bg-slate-900">Linux</option>
-              <option value="darwin" class="bg-slate-900">macOS (Darwin)</option>
+              <option value="macos" class="bg-slate-900">macOS (Darwin)</option>
             </select>
           </label>
           <label class="flex items-center gap-1 glass-panel border rounded-lg px-2 py-1">
@@ -69,17 +75,70 @@
             </select>
           </label>
           <label class="flex items-center gap-1 glass-panel border rounded-lg px-2 py-1">
+            <span class="text-slate-400">SLO:</span>
+            <select id="filter-slo" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All SLO</option>
+              <option value="Good" class="bg-slate-900">Good</option>
+              <option value="Bad" class="bg-slate-900">Bad</option>
+              <option value="Unknown" class="bg-slate-900">Unknown</option>
+            </select>
+          </label>
+          <label class="flex items-center gap-1 glass-panel border rounded-lg px-2 py-1">
+            <span class="text-slate-400">Posture:</span>
+            <select id="filter-posture" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All Posture</option>
+              <option value="Healthy" class="bg-slate-900">Healthy</option>
+              <option value="Watch" class="bg-slate-900">Watch</option>
+              <option value="At risk" class="bg-slate-900">At risk</option>
+              <option value="Unhealthy" class="bg-slate-900">Unhealthy</option>
+              <option value="Unknown" class="bg-slate-900">Unknown</option>
+              <option value="eol" class="bg-slate-900">EOL</option>
+              <option value="kev" class="bg-slate-900">KEV</option>
+              <option value="reboot_pending" class="bg-slate-900">Reboot Req</option>
+              <option value="config_risk" class="bg-slate-900">Config Risk</option>
+            </select>
+          </label>
+          <input id="filter-search" type="search" oninput="onSearchInput()" placeholder="Filter host / regex..."
+            class="bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 w-36" />
+          <label class="flex items-center gap-1 glass-panel border rounded-lg px-2 py-1">
             <span class="text-slate-400">Window:</span>
             <select id="select-window" onchange="onFilterChange()" class="bg-transparent text-emerald-300 font-bold focus:outline-none cursor-pointer">
-              <option value="60" class="bg-slate-900">Last 1m</option>
-              <option value="300" selected class="bg-slate-900">Last 5m</option>
+              <option value="60" selected class="bg-slate-900">Last 1m</option>
+              <option value="300" class="bg-slate-900">Last 5m</option>
               <option value="900" class="bg-slate-900">Last 15m</option>
+              <option value="1800" class="bg-slate-900">Last 30m</option>
               <option value="3600" class="bg-slate-900">Last 1h</option>
             </select>
           </label>
-          <a href="/slo" class="px-3 py-1 rounded-lg font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition shadow">
-            Open App 2: 9-Band Fleet SLO Cockpit (/slo) →
-          </a>
+          <label class="flex items-center gap-1 glass-panel border rounded-lg px-2 py-1">
+            <span class="text-slate-400">Rate:</span>
+            <select id="select-refresh" onchange="onRefreshChange(this.value)" class="bg-transparent text-emerald-300 font-bold focus:outline-none cursor-pointer">
+              <option value="1000" class="bg-slate-900">1s</option>
+              <option value="2000" class="bg-slate-900">2s</option>
+              <option value="5000" class="bg-slate-900">5s</option>
+              <option value="10000" selected class="bg-slate-900">10s</option>
+              <option value="0" class="bg-slate-900">Paused</option>
+            </select>
+          </label>
+          <label class="flex items-center gap-1 glass-panel border rounded-lg px-2 py-1">
+            <span class="text-slate-400">Scenario:</span>
+            <select id="select-scenario" onchange="setScenario(this.value)" class="bg-transparent text-amber-300 font-bold focus:outline-none cursor-pointer">
+              <option value="live" class="bg-slate-900">Live Fleet</option>
+              <option value="healthy" class="bg-slate-900">Healthy</option>
+              <option value="windows_dpc_cohort" class="bg-slate-900">Windows DPC Cohort</option>
+              <option value="san_brownout" class="bg-slate-900">AZ Storage Brownout</option>
+              <option value="storage_san_brownout" class="bg-slate-900">Storage SAN Brownout</option>
+              <option value="vip_retrans" class="bg-slate-900">Shared VIP Loss</option>
+              <option value="dark_partition" class="bg-slate-900">Dark/Stale Partition</option>
+            </select>
+          </label>
+          <button id="toggle-wallboard" type="button" onclick="toggleWallboard()" class="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 font-bold transition">
+            Wallboard Lock
+          </button>
+          <button id="btn-glossary" type="button" onclick="toggleGlossary()" class="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 text-sky-400 hover:bg-slate-800 font-bold transition">
+            Glossary ?
+          </button>
+          <span id="poll-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">Live 10s</span>
         </div>
       </div>
 
@@ -95,6 +154,18 @@
         </div>
         <div id="dark-accounting-strip" class="text-[11px] font-mono flex flex-wrap items-center gap-2"></div>
       </div>
+
+      <details id="glossary-drawer" class="glass-panel border rounded-xl p-2.5 text-xs">
+        <summary class="cursor-pointer list-none flex items-center justify-between font-mono text-[11px] text-slate-300">
+          <span><strong>📖 Six-Lens Holistic Health, Verdicts &amp; PSI Glossary</strong></span>
+          <span class="text-sky-400">▼ Expand / Collapse</span>
+        </summary>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 mt-2 border-t border-slate-800 text-[11px] text-slate-300 leading-relaxed">
+          <div><strong class="text-sky-300 font-mono">Six Holistic Lenses:</strong> 1. Resource Impact (hurts now) • 2. Software Currency (EOL/Lagging) • 3. Patch &amp; Security Currency (CISA KEV, Pending Reboot) • 4. Configuration Posture (Sound/Fragile/Hazardous) • 5. Security &amp; Defensiveness (Hardened/Baseline/Weak) • 6. Observability Posture (Diagnosable/Partial/Blind).</div>
+          <div><strong class="text-emerald-300 font-mono">Holistic Verdicts:</strong> <span class="text-emerald-300 font-bold">Healthy</span> (all 6 nominal) • <span class="text-sky-300 font-bold">Watch</span> (early warning) • <span class="text-amber-300 font-bold">At risk</span> (future risk exposure) • <span class="text-rose-400 font-bold">Unhealthy</span> (active impact/KEV breach) • <span class="text-purple-300 font-bold">Unknown / Blind</span> (&gt;30s stale or missing telemetry).</div>
+          <div><strong class="text-purple-300 font-mono">PSI (Pressure Stall Information):</strong> Percentage of wall-clock time tasks stall waiting on <code class="text-sky-300">cpu.pressure</code>, <code class="text-purple-300">mem.pressure</code>, or <code class="text-amber-300">io.pressure</code>. Freeze-on-Hover pauses table DOM swaps while moving over triage panels and auto-releases after 15s of inactivity.</div>
+        </div>
+      </details>
     </header>
 
     <!-- WIDESCREEN TIER 1: Side-by-Side Fleet Good-Minute SLO Strip (5 cols) + 7-Module Fleet Pill Bar (7 cols) -->
@@ -152,9 +223,102 @@
     let activeModule = "storage";
     let activeScenario = "live";
     let activePosture = "all";
+    let activeLens = "all";
+    let activeWallboard = "0";
+    let selectedRefreshMs = 10000;
+    let pollTimerId = null;
+    let searchDebounceId = null;
+    let activeAbortController = null;
+    let hoverFreezeCtrl = null;
     let pinnedHostId = null;
     let lastSnap = null;
     let catalog = {};
+
+    function collectUiState() {
+      return {
+        os: (document.getElementById("filter-os") || {}).value || "all",
+        role: (document.getElementById("filter-role") || {}).value || "all",
+        az: (document.getElementById("filter-az") || {}).value || "all",
+        slo: (document.getElementById("filter-slo") || {}).value || "all",
+        posture: (document.getElementById("filter-posture") || {}).value || activePosture || "all",
+        lens: activeLens || "all",
+        search: ((document.getElementById("filter-search") || {}).value || "").trim(),
+        window: (document.getElementById("select-window") || {}).value || "60",
+        refresh: String(selectedRefreshMs),
+        scenario: activeScenario || "live",
+        host: "",
+        wallboard: activeWallboard || "0"
+      };
+    }
+
+    function hydrateFromUrl() {
+      const st = readFleetUrlState();
+      activeScenario = st.scenario;
+      activePosture = st.posture;
+      activeLens = st.lens;
+      activeWallboard = st.wallboard;
+      selectedRefreshMs = parseInt(st.refresh, 10);
+      if (Number.isNaN(selectedRefreshMs)) selectedRefreshMs = 10000;
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal("filter-os", st.os);
+      setVal("filter-role", st.role);
+      setVal("filter-az", st.az);
+      setVal("filter-slo", st.slo);
+      setVal("filter-posture", st.posture);
+      setVal("filter-search", st.search);
+      setVal("select-window", st.window);
+      setVal("select-scenario", st.scenario);
+      setVal("select-refresh", String(selectedRefreshMs));
+      applyWallboardVisuals();
+      PMFleetUX.updatePollStatusBadge(document.getElementById("poll-status-badge"), selectedRefreshMs, false);
+      syncFleetStateToUrl(collectUiState());
+    }
+
+    function applyWallboardVisuals() {
+      const btn = document.getElementById("toggle-wallboard");
+      const locked = activeWallboard === "1";
+      document.body.classList.toggle("wallboard-mode", locked);
+      if (btn) {
+        btn.textContent = locked ? "🔒 Wallboard: ON" : "Wallboard Lock";
+        btn.className = locked
+          ? "px-2 py-1 rounded-lg border border-amber-400 bg-amber-500/20 text-amber-200 font-bold transition"
+          : "px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 font-bold transition";
+      }
+    }
+
+    function toggleWallboard() {
+      activeWallboard = activeWallboard === "1" ? "0" : "1";
+      if (activeWallboard === "1") PMFleetUX.clearRbacToken();
+      applyWallboardVisuals();
+      syncFleetStateToUrl(collectUiState());
+      fetchSummary();
+    }
+
+    function toggleGlossary() {
+      const el = document.getElementById("glossary-drawer");
+      if (el) el.open = !el.open;
+    }
+
+    function onRefreshChange(val) {
+      const parsed = parseInt(val, 10);
+      selectedRefreshMs = Number.isNaN(parsed) ? 10000 : parsed;
+      PMFleetUX.updatePollStatusBadge(
+        document.getElementById("poll-status-badge"),
+        selectedRefreshMs,
+        hoverFreezeCtrl ? hoverFreezeCtrl.isFrozen() : false
+      );
+      syncFleetStateToUrl(collectUiState());
+      startPolling();
+      if (selectedRefreshMs > 0) fetchSummary();
+    }
+
+    function onSearchInput() {
+      if (searchDebounceId) clearTimeout(searchDebounceId);
+      searchDebounceId = setTimeout(() => {
+        syncFleetStateToUrl(collectUiState());
+        fetchSummary();
+      }, 250);
+    }
 
     function escapeHtml(s) {
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -184,15 +348,21 @@
 
     function setScenario(scen) {
       activeScenario = scen;
-      if (scen === "windows_dpc_cohort") activeModule = "irq";
-      else if (scen === "san_brownout") activeModule = "storage";
-      else if (scen === "vip_retrans") activeModule = "network";
-      else if (scen === "dark_partition") activeModule = "telemetry";
+      const scenSel = document.getElementById("select-scenario");
+      if (scenSel) scenSel.value = activeScenario;
+      if (activeScenario === "windows_dpc_cohort") activeModule = "irq";
+      else if (activeScenario === "san_brownout" || activeScenario === "storage_san_brownout") activeModule = "storage";
+      else if (activeScenario === "vip_retrans") activeModule = "network";
+      else if (activeScenario === "dark_partition") activeModule = "telemetry";
+      syncFleetStateToUrl(collectUiState());
       fetchSummary();
     }
 
     function setPostureFilter(posture) {
       activePosture = (activePosture === posture) ? "all" : posture;
+      const posSel = document.getElementById("filter-posture");
+      if (posSel) posSel.value = activePosture;
+      syncFleetStateToUrl(collectUiState());
       fetchSummary();
     }
 
@@ -204,10 +374,14 @@
     function applyQuickCohort(role, az) {
       document.getElementById("filter-role").value = role || "all";
       document.getElementById("filter-az").value = az || "all";
+      syncFleetStateToUrl(collectUiState());
       fetchSummary();
     }
 
     function onFilterChange() {
+      const posSel = document.getElementById("filter-posture");
+      if (posSel) activePosture = posSel.value || "all";
+      syncFleetStateToUrl(collectUiState());
       fetchSummary();
     }
 
@@ -336,7 +510,7 @@
             <span class="text-[10px] font-mono px-1.5 py-0.5 rounded ${acct.cohort_severity === 'OK' ? 'verdict-ok' : (acct.cohort_severity === 'CRITICAL' ? 'verdict-crit' : 'verdict-warn')} border">${acct.cohort_severity}</span>
           </div>
           <div class="text-xl font-mono font-bold text-slate-100">${slo.cohort_good_minutes_pct}% <span class="text-xs text-slate-400 font-normal">Cohort-Minutes</span></div>
-          <div class="text-[11px] font-mono text-slate-400 truncate" title="${acct.cohort_verdict}">${acct.cohort_verdict}</div>
+          <div class="text-[11px] font-mono text-slate-400 whitespace-normal break-words" title="${acct.cohort_verdict}">${acct.cohort_verdict}</div>
         </div>
       `;
 
@@ -358,20 +532,21 @@
             class="px-2.5 py-1.5 rounded-xl border ${borderCls} ${activeRing} text-left transition hover:border-sky-500/50">
             <div class="text-[10px] font-mono font-bold text-slate-400">${p.title}</div>
             <div class="text-xs font-mono font-bold ${p.crit ? 'text-rose-300' : 'text-sky-300'}">${p.val}</div>
-            <div class="text-[10px] font-mono text-slate-400 truncate">${p.sub}</div>
+            <div class="text-[10px] font-mono text-slate-400 whitespace-normal break-words">${p.sub}</div>
           </button>
         `;
       }).join("");
 
       const hyp = d.hypothesis;
       document.getElementById("hypothesis-banner").innerHTML = `
-        <div class="truncate">
+        <div class="whitespace-normal break-words">
           <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px] font-bold mr-1">NEUTRAL HYPOTHESIS</span>
           <strong class="text-slate-100">${hyp.title}</strong>
           <span class="text-slate-400 ml-1">(${hyp.confidence} • ${hyp.scope})</span>
         </div>
-        <a href="/slo#${hyp.target_band}" class="text-sky-400 font-mono font-bold hover:underline shrink-0">Inspect in 9-Band /slo →</a>
+        <a href="/slo#${hyp.target_band}" data-preserve-query="true" data-base-href="/slo" data-preserve-hash="#${hyp.target_band}" class="text-sky-400 font-mono font-bold hover:underline shrink-0">Inspect in 9-Band /slo →</a>
       `;
+      rewriteNavLinks();
 
       // Attribution Slicer (Right Column)
       const attr = d.attribution;
@@ -422,7 +597,7 @@
             </div>
           </div>
 
-          <div class="space-y-1.5">
+          <div id="cohort-heatmap" class="space-y-1.5">
             <div class="font-bold text-slate-200">Cohort Blast-Radius Matrix (Click Row to Filter &lt;100ms)</div>
             <div class="space-y-1.5">
               ${(d.cohort_matrix || []).map(c => {
@@ -443,37 +618,81 @@
           <div class="space-y-1.5">
             <div class="font-bold text-slate-200">Top Offending Hosts (1-Click Drill-Down to pmhost)</div>
             <div class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-              ${(d.worst_hosts || []).slice(0, 6).map(h => `
+              ${(d.worst_hosts || []).slice(0, 6).map(h => {
+                const deepUrl = escapeHtml(buildPmhostDeepLink({
+                  hostId: h.host_id,
+                  windowSec: (document.getElementById("select-window") || {}).value || "60",
+                  bottleneck: h.bottleneck,
+                  scenario: activeScenario
+                }));
+                return `
                 <div class="p-2 rounded-lg glass-panel border border-slate-800 flex items-center justify-between gap-2 font-mono">
-                  <div class="truncate">
+                  <div class="min-w-0 whitespace-normal break-words">
                     <div class="font-bold text-sky-300">${h.host_id} <span class="text-[10px] text-slate-400">[${h.os}]</span></div>
-                    <div class="text-[10px] text-slate-300 truncate">${h.symptom}</div>
-                    <div class="text-[10px] text-amber-300 truncate">Culprit: ${h.culprit_process}</div>
+                    <div class="text-[10px] text-slate-300 whitespace-normal break-words">${h.symptom}</div>
+                    <div class="text-[10px] text-amber-300 whitespace-normal break-words">Culprit: ${h.culprit_process}</div>
                   </div>
-                  <a href="${h.deep_link_url}" target="_blank" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold shrink-0 hover:bg-emerald-500/25">
+                  <a href="${deepUrl}" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold shrink-0 hover:bg-emerald-500/25">
                     ↗ pmhost
                   </a>
                 </div>
-              `).join("")}
+              `; }).join("")}
             </div>
           </div>
         </div>
       `;
     }
 
-    async function fetchSummary() {
-      const osF = document.getElementById("filter-os").value;
-      const roleF = document.getElementById("filter-role").value;
-      const azF = document.getElementById("filter-az").value;
-      const winF = document.getElementById("select-window").value;
-      const res = await fetch(`/api/fleet/summary?os=${encodeURIComponent(osF)}&role=${encodeURIComponent(roleF)}&az=${encodeURIComponent(azF)}&posture=${encodeURIComponent(activePosture)}&scenario=${encodeURIComponent(activeScenario)}&window=${encodeURIComponent(winF)}`, { cache: "no-store" });
-      if (!res.ok) return;
-      const raw = escapeApiStrings(await res.json());
-      renderApp1(raw);
+    async function fetchSummary(fromPoll = false) {
+      const st = collectUiState();
+      const params = new URLSearchParams({
+        os: st.os,
+        role: st.role,
+        az: st.az,
+        slo: st.slo,
+        posture: st.posture,
+        search: st.search,
+        scenario: st.scenario,
+        window: st.window
+      });
+      if (st.wallboard === "1") params.set("wallboard", "1");
+      if (activeAbortController) {
+        activeAbortController.abort();
+      }
+      activeAbortController = new AbortController();
+      try {
+        const res = await fetch("/api/fleet/summary?" + params.toString(), {
+          cache: "no-store",
+          signal: activeAbortController.signal
+        });
+        if (!res.ok) return;
+        const raw = escapeApiStrings(await res.json());
+        if (fromPoll && hoverFreezeCtrl && hoverFreezeCtrl.isFrozen()) {
+          hoverFreezeCtrl.setPending(() => renderApp1(raw));
+        } else {
+          renderApp1(raw);
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
     }
 
+    function startPolling() {
+      if (pollTimerId) {
+        clearInterval(pollTimerId);
+        pollTimerId = null;
+      }
+      if (selectedRefreshMs > 0) {
+        pollTimerId = setInterval(() => fetchSummary(true), selectedRefreshMs);
+      }
+    }
+
+    hydrateFromUrl();
+    hoverFreezeCtrl = bindHoverFreeze(["#popover-card"], 15000, (frozen) => {
+      PMFleetUX.updatePollStatusBadge(document.getElementById("poll-status-badge"), selectedRefreshMs, frozen);
+    });
     fetchSummary();
-    setInterval(fetchSummary, 2000);
+    startPolling();
   </script>
 </body>
 </html>

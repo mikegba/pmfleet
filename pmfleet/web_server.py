@@ -37,6 +37,7 @@ _UI_PILL_PATH = _UI_DIR / "index.html"
 _UI_SLO_PATH = _UI_DIR / "slo.html"
 _UI_POSTURE_PATH = _UI_DIR / "posture.html"
 _UI_TAILWIND_PATH = _UI_DIR / "tailwind.css"
+_UI_SHARED_UX_PATH = _UI_DIR / "shared_ux.js"
 
 _HTML_CSP = (
     "default-src 'self'; "
@@ -222,15 +223,29 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                 os_f = qs.get("os", ["all"])[0]
                 role_f = qs.get("role", ["all"])[0]
                 az_f = qs.get("az", ["all"])[0]
+                slo_f = qs.get("slo", ["all"])[0]
                 posture_f = qs.get("posture", ["all"])[0]
+                lens_f = qs.get("lens", ["all"])[0]
+                search_q = qs.get("search", [""])[0]
+                scenario = qs.get("scenario", ["live"])[0]
                 rbac_ok = self._is_rbac_authorized(qs)
+                provided_hdr = bool(
+                    (self.headers.get("X-PMFleet-RBAC-Token") or self.headers.get("Authorization") or "").strip()
+                )
                 report = coll.build_posture_review_report(
                     os_filter=os_f,
                     role_filter=role_f,
                     az_filter=az_f,
+                    slo_filter=slo_f,
                     posture_filter=posture_f,
+                    lens_filter=lens_f,
+                    search_regex=search_q,
+                    scenario=scenario,
                     rbac_authorized=rbac_ok,
                 )
+                report["redacted"] = not rbac_ok
+                report["token_rejected"] = provided_hdr and not rbac_ok
+                report["wallboard_locked"] = qs.get("wallboard", ["0"])[0] in ("1", "true", "yes")
                 self._safe_write(200, "application/json; charset=utf-8", json.dumps(report).encode("utf-8"))
             elif clean_path in ("/posture", "/posture.html"):
                 html_bytes = _UI_POSTURE_PATH.read_bytes()
@@ -247,6 +262,9 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
             elif clean_path == "/static/tailwind.css":
                 css_bytes = _UI_TAILWIND_PATH.read_bytes()
                 self._safe_write(200, "text/css; charset=utf-8", css_bytes)
+            elif clean_path in ("/static/shared_ux.js", "/shared_ux.js"):
+                js_bytes = _UI_SHARED_UX_PATH.read_bytes()
+                self._safe_write(200, "application/javascript; charset=utf-8", js_bytes)
             elif clean_path == "/favicon.ico":
                 self.send_response(204)
                 self.end_headers()
