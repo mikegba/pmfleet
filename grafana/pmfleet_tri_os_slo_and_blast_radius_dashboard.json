@@ -7,6 +7,36 @@
     "from": "now-5m",
     "to": "now"
   },
+  "links": [
+    {
+      "title": "pmfleet Cohort Pill (:8775/)",
+      "type": "link",
+      "url": "http://127.0.0.1:8775/?os=${os}&role=${role}&az=${az}",
+      "targetBlank": true,
+      "icon": "dashboard"
+    },
+    {
+      "title": "pmfleet Fleet SLO (:8775/slo)",
+      "type": "link",
+      "url": "http://127.0.0.1:8775/slo?os=${os}&role=${role}&az=${az}",
+      "targetBlank": true,
+      "icon": "bolt"
+    },
+    {
+      "title": "pmfleet Posture & Risk (:8775/posture)",
+      "type": "link",
+      "url": "http://127.0.0.1:8775/posture?os=${os}&role=${role}&az=${az}",
+      "targetBlank": true,
+      "icon": "info"
+    },
+    {
+      "title": "pmhost Host SLO (:8765/slo)",
+      "type": "link",
+      "url": "http://127.0.0.1:8765/slo?window=300",
+      "targetBlank": true,
+      "icon": "external link"
+    }
+  ],
   "templating": {
     "list": [
       {

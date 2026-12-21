@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>pmfleet App 2 — 4K 16:9 9-Band Questions-First Fleet Good-Minute SLO &amp; Blast-Radius Cockpit</title>
   <link rel="stylesheet" href="/static/tailwind.css" />
+  <script src="/static/shared_ux.js"></script>
   <style>
     body {
       background-color: #090d14;
@@ -18,6 +19,22 @@
     .verdict-warn { background: rgba(217, 119, 6, 0.15); border-color: rgba(245, 158, 11, 0.55); color: #fbbf24; }
     .verdict-crit { background: rgba(225, 29, 72, 0.18); border-color: rgba(244, 63, 94, 0.65); color: #fb7185; }
     .verdict-unknown { background: rgba(100, 116, 139, 0.18); border-color: rgba(148, 163, 184, 0.5); color: #cbd5e1; }
+    .cohort-table { width: 100%; border-collapse: collapse; }
+    .cohort-table td.symptom-cell {
+      min-width: 220px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.35;
+    }
+    .cohort-table td.holistic-reason-cell {
+      min-width: 200px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.35;
+    }
+    .cohort-table tbody tr[data-host-id] {
+      cursor: pointer;
+    }
   </style>
 </head>
 <body class="min-h-screen pb-14 px-4 pt-2.5 select-none antialiased">
@@ -40,6 +57,12 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <nav class="flex items-center gap-1" aria-label="pmfleet views">
+            <a id="nav-pill" data-preserve-query="true" href="/" class="px-2.5 py-1 rounded-lg font-bold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 transition shadow">App 1: Pill</a>
+            <a id="nav-slo" data-preserve-query="true" href="/slo" class="px-2.5 py-1 rounded-lg font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400 transition">App 2: 9-Band SLO</a>
+            <a id="nav-posture" data-preserve-query="true" href="/posture" class="px-2.5 py-1 rounded-lg font-bold bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/40 transition">App 3: Posture</a>
+          </nav>
+
           <div class="flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1">
             <span class="text-slate-400">LOCAL:</span><span id="hdr-local-time" class="text-slate-100 font-bold">--:--:--</span>
             <span class="text-slate-500">|</span>
@@ -52,7 +75,7 @@
               <option value="all" class="bg-slate-900">All OS</option>
               <option value="windows" class="bg-slate-900">Windows</option>
               <option value="linux" class="bg-slate-900">Linux</option>
-              <option value="darwin" class="bg-slate-900">macOS</option>
+              <option value="macos" class="bg-slate-900">macOS</option>
             </select>
           </label>
 
@@ -79,18 +102,78 @@
           </label>
 
           <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">SLO:</span>
+            <select id="filter-slo" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All SLO</option>
+              <option value="Good" class="bg-slate-900">Good</option>
+              <option value="Bad" class="bg-slate-900">Bad</option>
+              <option value="Unknown" class="bg-slate-900">Unknown</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Posture:</span>
+            <select id="filter-posture" onchange="onFilterChange()" class="bg-transparent text-sky-300 font-bold focus:outline-none cursor-pointer">
+              <option value="all" class="bg-slate-900">All Posture</option>
+              <option value="Healthy" class="bg-slate-900">Healthy</option>
+              <option value="Watch" class="bg-slate-900">Watch</option>
+              <option value="At risk" class="bg-slate-900">At risk</option>
+              <option value="Unhealthy" class="bg-slate-900">Unhealthy</option>
+              <option value="Unknown" class="bg-slate-900">Unknown</option>
+              <option value="eol" class="bg-slate-900">EOL</option>
+              <option value="kev" class="bg-slate-900">KEV</option>
+              <option value="reboot_pending" class="bg-slate-900">Reboot Req</option>
+              <option value="config_risk" class="bg-slate-900">Config Risk</option>
+            </select>
+          </label>
+
+          <input id="filter-search" type="search" oninput="onSearchInput()" placeholder="Filter host / regex..."
+            class="bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 w-36" />
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
             <span class="text-slate-400">Window:</span>
             <select id="select-window" onchange="onFilterChange()" class="bg-transparent text-emerald-300 font-bold focus:outline-none cursor-pointer">
-              <option value="60" class="bg-slate-900">Last 1m</option>
-              <option value="300" selected class="bg-slate-900">Last 5m</option>
+              <option value="60" selected class="bg-slate-900">Last 1m</option>
+              <option value="300" class="bg-slate-900">Last 5m</option>
               <option value="900" class="bg-slate-900">Last 15m</option>
+              <option value="1800" class="bg-slate-900">Last 30m</option>
               <option value="3600" class="bg-slate-900">Last 1h</option>
             </select>
           </label>
 
-          <a href="/" class="px-2.5 py-1 rounded-lg font-bold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 transition shadow">
-            ← App 1: Control Tower Pill (/)
-          </a>
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Rate:</span>
+            <select id="select-refresh" onchange="onRefreshChange(this.value)" class="bg-transparent text-emerald-300 font-bold focus:outline-none cursor-pointer">
+              <option value="1000" class="bg-slate-900">1s</option>
+              <option value="2000" class="bg-slate-900">2s</option>
+              <option value="5000" class="bg-slate-900">5s</option>
+              <option value="10000" selected class="bg-slate-900">10s</option>
+              <option value="0" class="bg-slate-900">Paused</option>
+            </select>
+          </label>
+
+          <label class="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1">
+            <span class="text-slate-400">Scenario:</span>
+            <select id="select-scenario" onchange="setScenario(this.value)" class="bg-transparent text-amber-300 font-bold focus:outline-none cursor-pointer">
+              <option value="live" class="bg-slate-900">Live Fleet</option>
+              <option value="healthy" class="bg-slate-900">Healthy</option>
+              <option value="windows_dpc_cohort" class="bg-slate-900">Windows DPC Cohort</option>
+              <option value="san_brownout" class="bg-slate-900">AZ Storage Brownout</option>
+              <option value="storage_san_brownout" class="bg-slate-900">Storage SAN Brownout</option>
+              <option value="vip_retrans" class="bg-slate-900">Shared VIP Loss</option>
+              <option value="dark_partition" class="bg-slate-900">Dark/Stale Partition</option>
+            </select>
+          </label>
+
+          <button id="toggle-wallboard" type="button" onclick="toggleWallboard()" class="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 font-bold transition">
+            Wallboard Lock
+          </button>
+
+          <button id="btn-glossary" type="button" onclick="toggleGlossary()" class="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 text-sky-400 hover:bg-slate-800 font-bold transition">
+            Glossary ?
+          </button>
+
+          <span id="poll-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">Live 10s</span>
         </div>
       </div>
 
@@ -106,6 +189,18 @@
         </div>
         <div id="pinned-host-bar" class="flex flex-wrap items-center gap-2"></div>
       </div>
+
+      <details id="glossary-drawer" class="panel-card border rounded-xl p-2.5 text-xs">
+        <summary class="cursor-pointer list-none flex items-center justify-between font-mono text-[11px] text-slate-300">
+          <span><strong>📖 Six-Lens Holistic Health, Verdicts &amp; PSI Glossary</strong></span>
+          <span class="text-sky-400">▼ Expand / Collapse</span>
+        </summary>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 mt-2 border-t border-slate-800 text-[11px] text-slate-300 leading-relaxed">
+          <div><strong class="text-sky-300 font-mono">Six Holistic Lenses:</strong> 1. Resource Impact (hurts now) • 2. Software Currency (EOL/Lagging) • 3. Patch &amp; Security Currency (CISA KEV, Pending Reboot) • 4. Configuration Posture (Sound/Fragile/Hazardous) • 5. Security &amp; Defensiveness (Hardened/Baseline/Weak) • 6. Observability Posture (Diagnosable/Partial/Blind).</div>
+          <div><strong class="text-emerald-300 font-mono">Holistic Verdicts:</strong> <span class="text-emerald-300 font-bold">Healthy</span> (all 6 nominal) • <span class="text-sky-300 font-bold">Watch</span> (early warning) • <span class="text-amber-300 font-bold">At risk</span> (future risk exposure) • <span class="text-rose-400 font-bold">Unhealthy</span> (active impact/KEV breach) • <span class="text-purple-300 font-bold">Unknown / Blind</span> (&gt;30s stale or missing telemetry).</div>
+          <div><strong class="text-purple-300 font-mono">PSI (Pressure Stall Information):</strong> Percentage of wall-clock time tasks stall waiting on <code class="text-sky-300">cpu.pressure</code>, <code class="text-purple-300">mem.pressure</code>, or <code class="text-amber-300">io.pressure</code>. Freeze-on-Hover pauses Band 9 DOM swaps while inspecting rows and auto-releases after 15s of inactivity.</div>
+        </div>
+      </details>
     </header>
 
     <!-- ===================================================================== -->
@@ -322,7 +417,7 @@
       <div class="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
         <!-- 9.1 Worst Offenders Actionable Table (8 cols) -->
         <div class="xl:col-span-8 panel-card border rounded-xl p-2.5 overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs font-mono">
+          <table class="cohort-table w-full text-left border-collapse text-xs font-mono">
             <thead>
               <tr class="border-b border-slate-800 text-[10px] text-slate-400">
                 <th class="py-1.5 pr-2">HOST &amp; COHORT</th>
@@ -372,8 +467,8 @@
         <div class="flex items-center gap-2 text-xs font-mono">
           <button onclick="stepHost(-1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">← Prev (k)</button>
           <button onclick="stepHost(1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Next (j) →</button>
-          <a id="drawer-full-link" href="http://127.0.0.1:8765/slo" target="_blank" class="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/50 font-bold">
-            ↗ Open Full 4K pmhost
+          <a id="drawer-full-link" href="http://127.0.0.1:8765/slo" class="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/50 font-bold">
+            ↗ Open Full 4K pmhost (/slo)
           </a>
           <button onclick="closeDrawer()" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/50 font-bold">✕ Close (Esc)</button>
         </div>
@@ -395,7 +490,7 @@
         <span id="insp-pmid" class="font-mono text-purple-300 bg-purple-500/15 border border-purple-500/30 px-1.5 py-0.5 rounded">60.0.42 / 90.4.2 / DARWIN:IOKIT</span>
         <span id="insp-os" class="font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 rounded">Linux • Windows • macOS</span>
       </div>
-      <div id="insp-help" class="text-slate-300 truncate max-w-3xl">
+      <div id="insp-help" class="text-slate-300 whitespace-normal break-words max-w-4xl">
         Hover any percentile ribbon or table to inspect cross-OS PCP metric provenance, fixed y-axis bounds, and Good-Minute SLI rules.
       </div>
     </div>
@@ -404,10 +499,118 @@
   <script>
     let activeScenario = "live";
     let activePosture = "all";
+    let activeLens = "all";
+    let activeWallboard = "0";
+    let selectedRefreshMs = 10000;
+    let pollTimerId = null;
+    let searchDebounceId = null;
+    let activeAbortController = null;
+    let hoverFreezeCtrl = null;
     let pinnedHostId = null;
+    let activeDrawerHostId = "";
+    let pendingInitialHost = "";
     let drawerHostIdx = 0;
     let lastSnap = null;
     let catalog = {};
+
+    function collectUiState() {
+      return {
+        os: (document.getElementById("filter-os") || {}).value || "all",
+        role: (document.getElementById("filter-role") || {}).value || "all",
+        az: (document.getElementById("filter-az") || {}).value || "all",
+        slo: (document.getElementById("filter-slo") || {}).value || "all",
+        posture: (document.getElementById("filter-posture") || {}).value || activePosture || "all",
+        lens: activeLens || "all",
+        search: ((document.getElementById("filter-search") || {}).value || "").trim(),
+        window: (document.getElementById("select-window") || {}).value || "60",
+        refresh: String(selectedRefreshMs),
+        scenario: activeScenario || "live",
+        host: activeDrawerHostId || "",
+        wallboard: activeWallboard || "0"
+      };
+    }
+
+    function hydrateFromUrl() {
+      const st = readFleetUrlState();
+      activeScenario = st.scenario;
+      activePosture = st.posture;
+      activeLens = st.lens;
+      activeWallboard = st.wallboard;
+      pendingInitialHost = st.host || "";
+      selectedRefreshMs = parseInt(st.refresh, 10);
+      if (Number.isNaN(selectedRefreshMs)) selectedRefreshMs = 10000;
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal("filter-os", st.os);
+      setVal("filter-role", st.role);
+      setVal("filter-az", st.az);
+      setVal("filter-slo", st.slo);
+      setVal("filter-posture", st.posture);
+      setVal("filter-search", st.search);
+      setVal("select-window", st.window);
+      setVal("select-scenario", st.scenario);
+      setVal("select-refresh", String(selectedRefreshMs));
+      applyWallboardVisuals();
+      PMFleetUX.updatePollStatusBadge(document.getElementById("poll-status-badge"), selectedRefreshMs, false);
+      syncFleetStateToUrl(collectUiState());
+    }
+
+    function applyWallboardVisuals() {
+      const btn = document.getElementById("toggle-wallboard");
+      const locked = activeWallboard === "1";
+      document.body.classList.toggle("wallboard-mode", locked);
+      if (btn) {
+        btn.textContent = locked ? "🔒 Wallboard: ON" : "Wallboard Lock";
+        btn.className = locked
+          ? "px-2 py-1 rounded-lg border border-amber-400 bg-amber-500/20 text-amber-200 font-bold transition"
+          : "px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 font-bold transition";
+      }
+    }
+
+    function toggleWallboard() {
+      activeWallboard = activeWallboard === "1" ? "0" : "1";
+      if (activeWallboard === "1") PMFleetUX.clearRbacToken();
+      applyWallboardVisuals();
+      syncFleetStateToUrl(collectUiState());
+      fetchAndRender();
+    }
+
+    function toggleGlossary() {
+      const el = document.getElementById("glossary-drawer");
+      if (el) el.open = !el.open;
+    }
+
+    function onRefreshChange(val) {
+      const parsed = parseInt(val, 10);
+      selectedRefreshMs = Number.isNaN(parsed) ? 10000 : parsed;
+      PMFleetUX.updatePollStatusBadge(
+        document.getElementById("poll-status-badge"),
+        selectedRefreshMs,
+        hoverFreezeCtrl ? hoverFreezeCtrl.isFrozen() : false
+      );
+      syncFleetStateToUrl(collectUiState());
+      startPolling();
+      if (selectedRefreshMs > 0) fetchAndRender();
+    }
+
+    function onSearchInput() {
+      if (searchDebounceId) clearTimeout(searchDebounceId);
+      searchDebounceId = setTimeout(() => {
+        syncFleetStateToUrl(collectUiState());
+        fetchAndRender();
+      }, 250);
+    }
+
+    function resetAllFilters() {
+      ["filter-os", "filter-role", "filter-az", "filter-slo", "filter-posture"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = "all";
+      });
+      const searchEl = document.getElementById("filter-search");
+      if (searchEl) searchEl.value = "";
+      activePosture = "all";
+      syncFleetStateToUrl(collectUiState());
+      fetchAndRender();
+    }
 
     function escapeHtml(s) {
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -441,15 +644,24 @@
 
     function setScenario(scen) {
       activeScenario = scen;
+      const scenSel = document.getElementById("select-scenario");
+      if (scenSel) scenSel.value = activeScenario;
+      syncFleetStateToUrl(collectUiState());
       fetchAndRender();
     }
 
     function setPostureFilter(posture) {
       activePosture = (activePosture === posture) ? "all" : posture;
+      const posSel = document.getElementById("filter-posture");
+      if (posSel) posSel.value = activePosture;
+      syncFleetStateToUrl(collectUiState());
       fetchAndRender();
     }
 
     function onFilterChange() {
+      const posSel = document.getElementById("filter-posture");
+      if (posSel) activePosture = posSel.value || "all";
+      syncFleetStateToUrl(collectUiState());
       fetchAndRender();
     }
 
@@ -458,17 +670,57 @@
       if (lastSnap) renderSloCockpit(lastSnap);
     }
 
+    async function openHostDrawer(hostId) {
+      if (!hostId) return;
+      const list = (lastSnap && lastSnap.worst_hosts) ? lastSnap.worst_hosts : [];
+      const foundIdx = list.findIndex(item => item.host_id === hostId);
+      if (foundIdx >= 0) {
+        return openDrawer(foundIdx);
+      }
+      // Deep-linked host outside current filter cohort: fetch live details directly and show Reset Filters banner
+      activeDrawerHostId = hostId;
+      syncFleetStateToUrl(collectUiState());
+      const drawer = document.getElementById("host-drawer");
+      drawer.classList.remove("hidden");
+      document.getElementById("drawer-host-title").textContent = `${hostId} (Outside Current Cohort Filter)`;
+      document.getElementById("drawer-full-link").href = buildPmhostDeepLink({
+        hostId: hostId,
+        windowSec: (document.getElementById("select-window") || {}).value || "60",
+        scenario: activeScenario
+      });
+      const st = collectUiState();
+      const filterDesc = [
+        st.os !== "all" ? `os=${st.os}` : "",
+        st.role !== "all" ? `role=${st.role}` : "",
+        st.az !== "all" ? `az=${st.az}` : "",
+        st.posture !== "all" ? `posture=${st.posture}` : ""
+      ].filter(Boolean).join(", ") || "active filter";
+      document.getElementById("drawer-body").innerHTML = `
+        <div class="p-3 rounded-xl border border-amber-500/50 bg-amber-500/10 text-amber-200 flex items-center justify-between gap-2">
+          <span>Host matches deep link but is outside current filter (${escapeHtml(filterDesc)})</span>
+          <button onclick="resetAllFilters()" class="px-2.5 py-1 rounded bg-sky-500/20 border border-sky-400 text-sky-200 font-bold shrink-0">Reset Filters</button>
+        </div>
+      `;
+    }
+
     async function openDrawer(idx) {
       if (!lastSnap || !lastSnap.worst_hosts || !lastSnap.worst_hosts.length) return;
       drawerHostIdx = Math.max(0, Math.min(lastSnap.worst_hosts.length - 1, idx));
       const h = lastSnap.worst_hosts[drawerHostIdx];
       pinnedHostId = h.host_id;
+      activeDrawerHostId = h.host_id;
+      syncFleetStateToUrl(collectUiState());
       renderSloCockpit(lastSnap);
 
       const drawer = document.getElementById("host-drawer");
       drawer.classList.remove("hidden");
       document.getElementById("drawer-host-title").textContent = `${h.host_id} (${h.hostname}) [${h.os} / ${h.role} / ${h.az}]`;
-      document.getElementById("drawer-full-link").href = h.deep_link_url;
+      document.getElementById("drawer-full-link").href = buildPmhostDeepLink({
+        hostId: h.host_id,
+        windowSec: (document.getElementById("select-window") || {}).value || "60",
+        bottleneck: h.bottleneck,
+        scenario: activeScenario
+      });
 
       const renderDrawerContent = (edgeStatusText) => {
         document.getElementById("drawer-body").innerHTML = `
@@ -515,6 +767,10 @@
 
     function closeDrawer() {
       document.getElementById("host-drawer").classList.add("hidden");
+      if (activeDrawerHostId) {
+        activeDrawerHostId = "";
+        syncFleetStateToUrl(collectUiState());
+      }
     }
 
     window.addEventListener("keydown", (e) => {
@@ -664,7 +920,7 @@
           <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${vCls}">${acct.cohort_severity}</span>
         </div>
         <div class="text-lg font-mono font-bold text-emerald-300">${slo.host_minute_yield_pct}% <span class="text-xs text-slate-400 font-normal">Host-Minute Yield</span></div>
-        <div class="text-[11px] font-mono text-slate-300 truncate" title="${acct.cohort_verdict}">${acct.cohort_verdict}</div>
+        <div class="text-[11px] font-mono text-slate-300 whitespace-normal break-words" title="${acct.cohort_verdict}">${acct.cohort_verdict}</div>
         <div class="text-[10px] font-mono text-slate-400">Unmeasured / Dark Share: <strong>${slo.unmeasured_dark_pct}%</strong> (Never counted as OK)</div>
       `;
 
@@ -684,7 +940,7 @@
         <div class="text-xs font-bold text-slate-100">1.3 Which Role × AZ × OS cohort has the highest blast radius?</div>
         <div class="space-y-1 pt-1 text-[11px] font-mono max-h-28 overflow-y-auto">
           ${(d.cohort_matrix || []).slice(0, 4).map(c => `
-            <div onclick="document.getElementById('filter-role').value='${c.role}';document.getElementById('filter-az').value='${c.az}';fetchAndRender();"
+            <div onclick="document.getElementById('filter-role').value='${c.role}';document.getElementById('filter-az').value='${c.az}';onFilterChange();"
               class="px-2 py-1 rounded border ${c.bad > 0 || c.dark_or_stale > 0 ? 'border-rose-500/40 bg-rose-500/10 text-rose-200' : 'border-slate-800 bg-slate-900/70 text-slate-300'} flex items-center justify-between cursor-pointer">
               <span>${c.role} × ${c.az} (${c.os})</span>
               <span class="font-bold">${c.bad}/${c.active} Bad (${c.bad_pct}%)</span>
@@ -733,8 +989,8 @@
         attr.classification === "CORRELATED_COHORT_INCIDENT" ? "verdict-crit" : (attr.bad_count > 0 ? "verdict-warn" : "verdict-ok")
       );
       document.getElementById("common-factors-grid").innerHTML = (attr.top_factors || []).slice(0, 4).map(f => `
-        <div class="p-1.5 rounded bg-slate-900/90 border border-slate-800 flex items-center justify-between">
-          <span class="text-sky-300 font-bold truncate">${f.attribute}</span>
+        <div class="p-1.5 rounded bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2">
+          <span class="text-sky-300 font-bold whitespace-normal break-words">${f.attribute}</span>
           <span class="text-amber-300 font-bold shrink-0 ml-1">Cov ${f.breach_coverage_pct}% • RR ${f.risk_ratio}x</span>
         </div>
       `).join("") || `<div class="text-slate-400">No active multi-host breach factor</div>`;
@@ -864,21 +1120,27 @@
           : (h.holistic_verdict === "Unknown" ? "verdict-unknown"
           : (h.holistic_verdict === "Watch" ? "verdict-watch" : "verdict-ok")));
         const isPinned = pinnedHostId === h.host_id;
+        const deepUrl = escapeHtml(buildPmhostDeepLink({
+          hostId: h.host_id,
+          windowSec: (document.getElementById("select-window") || {}).value || "60",
+          bottleneck: h.bottleneck,
+          scenario: activeScenario
+        }));
         return `
-          <tr class="hover:bg-slate-900/90 transition ${isPinned ? 'bg-sky-500/10' : ''}">
-            <td class="py-1.5 pr-2">
+          <tr data-host-id="${h.host_id}" tabindex="0" role="button" class="hover:bg-slate-900/90 transition cursor-pointer ${isPinned ? 'bg-sky-500/10' : ''}">
+            <td class="py-1.5 pr-2 whitespace-nowrap">
               <div class="font-bold text-slate-100">${h.host_id}</div>
               <div class="text-[10px] text-slate-400">${h.os} • ${h.role} • ${h.az} (${h.rack})</div>
             </td>
-            <td class="py-1.5 px-2">
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold border ${hvCls}">${h.holistic_verdict.toUpperCase()}</span>
-              <div class="text-[10px] text-slate-400 truncate max-w-[140px]">${h.holistic_reason}</div>
+            <td class="py-1.5 px-2 holistic-reason-cell">
+              <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${hvCls}">${h.holistic_verdict.toUpperCase()}</span>
+              <div class="text-[10px] text-slate-400 mt-0.5">${h.holistic_reason}</div>
             </td>
-            <td class="py-1.5 px-2 font-bold ${h.bottleneck === 'NOMINAL' ? 'text-emerald-300' : 'text-rose-300'}">${h.bottleneck}</td>
-            <td class="py-1.5 px-2"><span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 border border-slate-700 text-purple-300">${h.provenance}</span></td>
-            <td class="py-1.5 px-2">
-              <div class="text-slate-200 truncate max-w-[180px]">${h.symptom}</div>
-              <div class="text-[10px] text-amber-300">PID: ${h.culprit_process}</div>
+            <td class="py-1.5 px-2 whitespace-nowrap font-bold ${h.bottleneck === 'NOMINAL' ? 'text-emerald-300' : 'text-rose-300'}">${h.bottleneck}</td>
+            <td class="py-1.5 px-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 border border-slate-700 text-purple-300">${h.provenance}</span></td>
+            <td class="py-1.5 px-2 symptom-cell">
+              <div class="text-slate-200">${h.symptom}</div>
+              <div class="text-[10px] text-amber-300 mt-0.5">PID: ${h.culprit_process}</div>
             </td>
             <td class="py-1.5 pl-2 text-right space-x-1 whitespace-nowrap">
               <button onclick="pinHost('${h.host_id}')" class="px-2 py-0.5 rounded border ${isPinned ? 'border-sky-400 bg-sky-500/20 text-white' : 'border-slate-700 bg-slate-800 text-slate-300'} font-bold">
@@ -887,7 +1149,7 @@
               <button onclick="openDrawer(${idx})" class="px-2 py-0.5 rounded border border-sky-500/40 bg-sky-500/15 text-sky-300 font-bold">
                 ◧ Drawer
               </button>
-              <a href="${h.deep_link_url}" target="_blank" class="inline-block px-2 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 font-bold">
+              <a href="${deepUrl}" class="inline-block px-2 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 font-bold">
                 ↗ pmhost
               </a>
             </td>
@@ -896,7 +1158,7 @@
       }).join("");
 
       document.getElementById("top-workloads-list").innerHTML = (d.top_workloads || []).map(w => `
-        <div onclick="document.getElementById('filter-role').value='${w.role_filter}';fetchAndRender();"
+        <div onclick="document.getElementById('filter-role').value='${w.role_filter}';onFilterChange();"
           class="p-2 rounded bg-slate-900/90 border border-slate-800 flex items-center justify-between cursor-pointer hover:border-sky-500/40">
           <div>
             <div class="font-bold text-slate-100">${w.workload}</div>
@@ -923,19 +1185,86 @@
         : `<div class="text-emerald-300">0 Unexpected Dark or Stale (>30s) Hosts</div>`;
     }
 
-    async function fetchAndRender() {
-      const osF = document.getElementById("filter-os").value;
-      const roleF = document.getElementById("filter-role").value;
-      const azF = document.getElementById("filter-az").value;
-      const winF = document.getElementById("select-window").value;
-      const res = await fetch(`/api/fleet/summary?os=${encodeURIComponent(osF)}&role=${encodeURIComponent(roleF)}&az=${encodeURIComponent(azF)}&posture=${encodeURIComponent(activePosture)}&scenario=${encodeURIComponent(activeScenario)}&window=${encodeURIComponent(winF)}`, { cache: "no-store" });
-      if (!res.ok) return;
-      const raw = escapeApiStrings(await res.json());
-      renderSloCockpit(raw);
+    async function fetchAndRender(fromPoll = false) {
+      const st = collectUiState();
+      const params = new URLSearchParams({
+        os: st.os,
+        role: st.role,
+        az: st.az,
+        slo: st.slo,
+        posture: st.posture,
+        search: st.search,
+        scenario: st.scenario,
+        window: st.window
+      });
+      if (st.wallboard === "1") params.set("wallboard", "1");
+      if (activeAbortController) {
+        activeAbortController.abort();
+      }
+      activeAbortController = new AbortController();
+      try {
+        const res = await fetch("/api/fleet/summary?" + params.toString(), {
+          cache: "no-store",
+          signal: activeAbortController.signal
+        });
+        if (!res.ok) return;
+        const raw = escapeApiStrings(await res.json());
+        const applyRender = () => {
+          renderSloCockpit(raw);
+          if (pendingInitialHost) {
+            const target = pendingInitialHost;
+            pendingInitialHost = "";
+            openHostDrawer(target);
+          }
+        };
+        if (fromPoll && hoverFreezeCtrl && hoverFreezeCtrl.isFrozen()) {
+          hoverFreezeCtrl.setPending(applyRender);
+        } else {
+          applyRender();
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
     }
 
+    function startPolling() {
+      if (pollTimerId) {
+        clearInterval(pollTimerId);
+        pollTimerId = null;
+      }
+      if (selectedRefreshMs > 0) {
+        pollTimerId = setInterval(() => fetchAndRender(true), selectedRefreshMs);
+      }
+    }
+
+    function bindWorstHostsRowDelegation() {
+      const tbody = document.getElementById("worst-hosts-tbody");
+      if (!tbody) return;
+      tbody.addEventListener("click", (ev) => {
+        if (ev.target && ev.target.closest("a, button, input, select")) return;
+        const sel = window.getSelection ? window.getSelection().toString() : "";
+        if (sel && sel.trim().length > 0) return;
+        const row = ev.target && ev.target.closest("tr[data-host-id]");
+        if (row) openHostDrawer(row.getAttribute("data-host-id"));
+      });
+      tbody.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        if (ev.target && ev.target.closest("a, button, input, select")) return;
+        const row = ev.target && ev.target.closest("tr[data-host-id]");
+        if (row) {
+          ev.preventDefault();
+          openHostDrawer(row.getAttribute("data-host-id"));
+        }
+      });
+    }
+
+    hydrateFromUrl();
+    bindWorstHostsRowDelegation();
+    hoverFreezeCtrl = bindHoverFreeze(["#worst-hosts-tbody", "#host-drawer"], 15000, (frozen) => {
+      PMFleetUX.updatePollStatusBadge(document.getElementById("poll-status-badge"), selectedRefreshMs, frozen);
+    });
     fetchAndRender();
-    setInterval(fetchAndRender, 2000);
+    startPolling();
   </script>
 </body>
 </html>

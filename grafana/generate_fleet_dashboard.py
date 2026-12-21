@@ -340,6 +340,36 @@ def build_fleet_dashboard() -> Dict[str, object]:
         "schemaVersion": 39,
         "editable": False,
         "time": {"from": "now-5m", "to": "now"},
+        "links": [
+            {
+                "title": "pmfleet Cohort Pill (:8775/)",
+                "type": "link",
+                "url": "http://127.0.0.1:8775/?os=${os}&role=${role}&az=${az}",
+                "targetBlank": True,
+                "icon": "dashboard",
+            },
+            {
+                "title": "pmfleet Fleet SLO (:8775/slo)",
+                "type": "link",
+                "url": "http://127.0.0.1:8775/slo?os=${os}&role=${role}&az=${az}",
+                "targetBlank": True,
+                "icon": "bolt",
+            },
+            {
+                "title": "pmfleet Posture & Risk (:8775/posture)",
+                "type": "link",
+                "url": "http://127.0.0.1:8775/posture?os=${os}&role=${role}&az=${az}",
+                "targetBlank": True,
+                "icon": "info",
+            },
+            {
+                "title": "pmhost Host SLO (:8765/slo)",
+                "type": "link",
+                "url": "http://127.0.0.1:8765/slo?window=300",
+                "targetBlank": True,
+                "icon": "external link",
+            },
+        ],
         "templating": {
             "list": [
                 {"name": "DS_VICTORIAMETRICS", "type": "datasource", "query": "prometheus"},
@@ -355,6 +385,9 @@ def build_fleet_dashboard() -> Dict[str, object]:
 def lint_fleet_dashboard(dash: Dict[str, object]) -> List[str]:
     """Static CI Linter verifying 24-column rows, Questions-First titles, fixed y-axes, and F1-F10 contracts."""
     violations: List[str] = []
+    top_links = dash.get("links") or []
+    if not isinstance(top_links, list) or len(top_links) < 4:
+        violations.append("Dashboard missing top-level navigation links (expected >= 4)")
     panels = dash.get("panels", [])
     if not isinstance(panels, list) or not panels:
         return ["No panels defined in dashboard"]

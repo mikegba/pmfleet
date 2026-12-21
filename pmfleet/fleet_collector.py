@@ -669,17 +669,20 @@ class FleetTelemetryCollector:
         with self._lock:
             now = time.time()
             # 1. Execute bitwise cohort intersection on bitmap_index
+            os_norm = "darwin" if (os_filter or "").lower() == "macos" else (os_filter or "all").lower()
+            scen_norm = "san_brownout" if (scenario or "").lower() == "storage_san_brownout" else (scenario or "live").lower()
+            posture_tags = {"eol", "kev", "reboot_pending", "config_risk", "weak_security", "partial_obs", "nominal"}
+            posture_low = (posture_filter or "all").lower()
+            slo_low = (slo_filter or "all").lower()
             filters: Dict[str, str] = {}
-            if os_filter and os_filter.lower() != "all":
-                filters["os"] = os_filter.lower()
+            if os_norm and os_norm != "all":
+                filters["os"] = os_norm
             if role_filter and role_filter.lower() != "all":
                 filters["role"] = role_filter
             if az_filter and az_filter.lower() != "all":
                 filters["az"] = az_filter
-            if slo_filter and slo_filter.lower() != "all":
-                filters["slo_state"] = slo_filter.lower()
-            if posture_filter and posture_filter.lower() != "all":
-                filters["posture"] = posture_filter.lower()
+            if posture_low in posture_tags:
+                filters["posture"] = posture_low
 
             matched_mask = self.bitmap_index.query_bitmap(filters)
             matched_ids = self.bitmap_index.bitmap_to_hosts(matched_mask)
@@ -696,7 +699,16 @@ class FleetTelemetryCollector:
                 if orig is None:
                     continue
                 rec = orig.clone()
-                self._apply_scenario_to_host(rec, scenario, now, sim_envelopes)
+                self._apply_scenario_to_host(rec, scen_norm, now, sim_envelopes)
+                if slo_low == "good" and rec.accounting_bucket(now) != "FRESH_GOOD":
+                    continue
+                if slo_low == "bad" and rec.accounting_bucket(now) != "FRESH_BAD":
+                    continue
+                if slo_low == "unknown" and rec.accounting_bucket(now) not in ("STALE", "DARK", "DARK_OVERRUN"):
+                    continue
+                if posture_low != "all" and posture_low not in posture_tags:
+                    if rec.holistic_verdict(now).lower() != posture_low:
+                        continue
                 cloned_hosts.append(rec)
 
             # Evaluate cohort accounting & Anti-Deception Contracts F1–F10
@@ -1469,7 +1481,11 @@ class FleetTelemetryCollector:
         os_filter: str = "all",
         role_filter: str = "all",
         az_filter: str = "all",
+        slo_filter: str = "all",
         posture_filter: str = "all",
+        lens_filter: str = "all",
+        search_regex: str = "",
+        scenario: str = "live",
         rbac_authorized: bool = False,
     ) -> Dict[str, object]:
         """F-BL-POSTURE-3 (Slide 40): Weekly Engineering, Lifecycle & Security Posture Review Report
@@ -1478,20 +1494,51 @@ class FleetTelemetryCollector:
         plus F-BL-POSTURE-4 Cross-Layer VMware/Kubernetes Joins.
         """
         with self._lock:
-            filters = {
-                "os": os_filter,
-                "role": role_filter,
-                "az": az_filter,
-                "posture": posture_filter,
-            }
+            now = time.time()
+            os_norm = "darwin" if (os_filter or "").lower() == "macos" else (os_filter or "all").lower()
+            scen_norm = "san_brownout" if (scenario or "").lower() == "storage_san_brownout" else (scenario or "live").lower()
+            posture_tags = {"eol", "kev", "reboot_pending", "config_risk", "weak_security", "partial_obs", "nominal"}
+            posture_low = (posture_filter or "all").lower()
+            slo_low = (slo_filter or "all").lower()
+            filters: Dict[str, str] = {}
+            if os_norm and os_norm != "all":
+                filters["os"] = os_norm
+            if role_filter and role_filter.lower() != "all":
+                filters["role"] = role_filter
+            if az_filter and az_filter.lower() != "all":
+                filters["az"] = az_filter
+            if posture_low in posture_tags:
+                filters["posture"] = posture_low
+
             mask = self.bitmap_index.query_bitmap(filters)
             matched_ids = self.bitmap_index.bitmap_to_hosts(mask)
-            hosts = [
-                self.registry.hosts[hid].clone()
-                for hid in matched_ids
-                if hid in self.registry.hosts
-            ]
-            acct = self.registry.evaluate_cohort_accounting(matched_ids, now=time.time())
+            if search_regex:
+                q_low = search_regex.lower()
+                matched_ids = [h for h in matched_ids if q_low in h.lower()]
+
+            hosts: List[HostInventoryRecord] = []
+            sim_envelopes: List[Dict[str, object]] = []
+            for hid in matched_ids:
+                orig = self.registry.hosts.get(hid)
+                if orig is None:
+                    continue
+                rec = orig.clone()
+                self._apply_scenario_to_host(rec, scen_norm, now, sim_envelopes)
+                if slo_low == "good" and rec.accounting_bucket(now) != "FRESH_GOOD":
+                    continue
+                if slo_low == "bad" and rec.accounting_bucket(now) != "FRESH_BAD":
+                    continue
+                if slo_low == "unknown" and rec.accounting_bucket(now) not in ("STALE", "DARK", "DARK_OVERRUN"):
+                    continue
+                if posture_low != "all" and posture_low not in posture_tags:
+                    if rec.holistic_verdict(now).lower() != posture_low:
+                        continue
+                hosts.append(rec)
+
+            temp_reg = FleetRegistry()
+            for ch in hosts:
+                temp_reg.register_host(ch)
+            acct = temp_reg.evaluate_cohort_accounting([h.host_id for h in hosts], now=now)
 
         # Panel P1: Software Currency Cliff by OS/Kernel Line
         p1_by_line: Dict[str, Dict[str, object]] = {}
@@ -1535,7 +1582,7 @@ class FleetTelemetryCollector:
             {
                 "host_id": (
                     h.host_id
-                    if (rbac_authorized or not h.failed_controls)
+                    if rbac_authorized
                     else "REDACTED-HOST (RBAC required)"
                 ),
                 "role": h.role,
