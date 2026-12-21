@@ -31,6 +31,7 @@ from .attribution_engine import (
 )
 from .culprit_store import CulpritStore, default_culprit_db_path
 from .edge_bridge import EdgeNodeCircuitBreaker, fetch_edge_pmhost_safe, push_upstream_envelope_safe
+from .kev_catalog import load_kev_catalog, match_kev_cves
 from .registry import FleetRegistry, HostInventoryRecord
 from .sketches import CohortBitmapIndex, TDigest, classify_distribution_shape, popcnt_64
 
@@ -136,6 +137,7 @@ class FleetTelemetryCollector:
         self.history_len = max(30, int(history_len))
         self.state_file = state_file if state_file is not None else default_culprit_db_path()
         self.registry = FleetRegistry()
+        self.kev_catalog = load_kev_catalog()
         self.bitmap_index = CohortBitmapIndex()
         try:
             self.culprit_store = CulpritStore(db_path=self.state_file)
@@ -284,9 +286,15 @@ class FleetTelemetryCollector:
         provenance: Dict[str, str],
         psi_native: bool = False,
         posture: Optional[Dict[str, object]] = None,
+        role: Optional[str] = None,
+        az: Optional[str] = None,
+        rack: Optional[str] = None,
+        pmhost_url: Optional[str] = None,
+        infra_meta: Optional[Dict[str, object]] = None,
+        culprit_envelope: Optional[Dict[str, object]] = None,
         now: Optional[float] = None,
     ) -> Tuple[bool, str]:
-        """Thread-safe edge heartbeat & Plane C posture ingestion updating both registry and bitmap index."""
+        """Thread-safe edge heartbeat & Plane B/C ingestion updating registry, culprit store, and bitmap index."""
         with self._lock:
             is_new = host_id not in self.registry.hosts
             ok, msg = self.registry.ingest_edge_heartbeat(
@@ -300,11 +308,31 @@ class FleetTelemetryCollector:
                 provenance=provenance,
                 psi_native=psi_native,
                 posture=posture,
+                role=role,
+                az=az,
+                rack=rack,
+                pmhost_url=pmhost_url,
+                infra_meta=infra_meta,
                 now=now,
             )
             if ok:
                 rec = self.registry.hosts[host_id]
-                if is_new:
+                # Centralize CISA KEV matching on pmfleet (edge hosts never call cisa.gov)
+                if isinstance(posture, dict) and self.kev_catalog.get("cves"):
+                    patch_blk = posture.get("patch") if isinstance(posture.get("patch"), dict) else {}
+                    candidates: List[str] = []
+                    if isinstance(patch_blk, dict):
+                        for key in ("reported_cves", "kev_cves"):
+                            vals = patch_blk.get(key)
+                            if isinstance(vals, list):
+                                candidates.extend(str(v) for v in vals if isinstance(v, str))
+                    if candidates:
+                        matched = match_kev_cves(candidates, self.kev_catalog)
+                        if matched:
+                            merged_kevs = sorted(set(rec.kev_cves) | set(matched))
+                            rec.kev_cves = merged_kevs[:16]
+                            rec.lens3_patch = "Critically exposed"
+                if is_new or role or az or rack:
                     self.bitmap_index.assign_host(
                         host_id,
                         {
@@ -314,6 +342,49 @@ class FleetTelemetryCollector:
                             "az": rec.az,
                             "rack": rec.rack,
                         },
+                    )
+                if isinstance(culprit_envelope, dict):
+                    top_procs = culprit_envelope.get("top_processes")
+                    top_socks = culprit_envelope.get("top_sockets")
+                    breached = culprit_envelope.get("breached_slis")
+                    clean_procs: List[Dict[str, object]] = []
+                    if isinstance(top_procs, list):
+                        for item in top_procs[:5]:
+                            if not isinstance(item, dict):
+                                continue
+                            clean_procs.append(
+                                {
+                                    "pid": int(item.get("pid") or 0) if isinstance(item.get("pid"), (int, float)) else 0,
+                                    "comm": str(item.get("comm") or "")[:64],
+                                    "service": str(item.get("service") or "")[:64],
+                                    "cpu_pct": round(float(item.get("cpu_pct") or 0.0), 2) if isinstance(item.get("cpu_pct"), (int, float)) else 0.0,
+                                    "rss_gb": round(float(item.get("rss_gb") or 0.0), 3) if isinstance(item.get("rss_gb"), (int, float)) else 0.0,
+                                    "io_mb_s": round(float(item.get("io_mb_s") or 0.0), 2) if isinstance(item.get("io_mb_s"), (int, float)) else 0.0,
+                                }
+                            )
+                    clean_socks: List[Dict[str, object]] = []
+                    if isinstance(top_socks, list):
+                        for item in top_socks[:5]:
+                            if not isinstance(item, dict):
+                                continue
+                            clean_socks.append(
+                                {
+                                    "state": str(item.get("state") or "")[:24],
+                                    "remote": str(item.get("remote") or "")[:64],
+                                    "pid": int(item.get("pid") or 0) if isinstance(item.get("pid"), (int, float)) else 0,
+                                    "comm": str(item.get("comm") or "")[:64],
+                                    "rtt_ms": round(float(item.get("rtt_ms") or 0.0), 2) if isinstance(item.get("rtt_ms"), (int, float)) else 0.0,
+                                    "sendq_kb": round(float(item.get("sendq_kb") or 0.0), 2) if isinstance(item.get("sendq_kb"), (int, float)) else 0.0,
+                                }
+                            )
+                    self.culprit_store.record_envelope(
+                        host_id,
+                        severity=str(culprit_envelope.get("severity") or "WARNING")[:16],
+                        primary_domain=str(culprit_envelope.get("primary_domain") or "cpu")[:24],
+                        top_processes=clean_procs,
+                        top_sockets=clean_socks,
+                        breached_slis=[str(s)[:16] for s in breached[:8]] if isinstance(breached, list) else [],
+                        ts=now,
                     )
                 any_bad = any(v is False for v in rec.latest_slis.values())
                 self.bitmap_index.set_dynamic_tag(
@@ -331,6 +402,7 @@ class FleetTelemetryCollector:
         *,
         upstream_url: Optional[str] = None,
         hmac_secret: Optional[str] = None,
+        ssl_context: Optional[object] = None,
     ) -> None:
         if self._sampler_thread is not None and self._sampler_thread.is_alive():
             return
@@ -341,13 +413,16 @@ class FleetTelemetryCollector:
             while not self._stop_event.is_set():
                 try:
                     self._record_fleet_tick()
-                    self.poll_local_pmhost_edge()
+                    self.poll_local_pmhost_edge(ssl_context=ssl_context)
                     if upstream_url:
-                        self.push_to_upstream_coordinator(upstream_url, secret=hmac_secret)
+                        self.push_to_upstream_coordinator(
+                            upstream_url, secret=hmac_secret, ssl_context=ssl_context
+                        )
                 except Exception:
                     pass
-                next_t += interval_sec
-                sleep_s = max(0.05, next_t - time.monotonic())
+                now_m = time.monotonic()
+                next_t = max(now_m, next_t + interval_sec)
+                sleep_s = max(0.05, next_t - now_m)
                 self._stop_event.wait(sleep_s)
 
         self._sampler_thread = threading.Thread(target=_loop, name="pmfleet-sampler", daemon=True)
@@ -370,12 +445,15 @@ class FleetTelemetryCollector:
         self,
         base_url: str = "http://127.0.0.1:8765",
         target_host_id: str = "sql-prod-use1-az1-01",
+        ssl_context: Optional[object] = None,
     ) -> bool:
         """Poll a live local pmhost edge server via EdgeNodeCircuitBreaker and fold its telemetry."""
         now = time.time()
         if not self.edge_circuit_breaker.allow_request(target_host_id, now=now):
             return False
-        data, err = fetch_edge_pmhost_safe(base_url, window_sec=60, timeout_sec=0.5)
+        data, err = fetch_edge_pmhost_safe(
+            base_url, window_sec=60, timeout_sec=0.5, ssl_context=ssl_context  # type: ignore[arg-type]
+        )
         if not isinstance(data, dict) or err is not None:
             self.edge_circuit_breaker.record_failure(target_host_id, now=now)
             return False
@@ -411,8 +489,10 @@ class FleetTelemetryCollector:
             if isinstance(net.get("retrans_pct"), (int, float)):
                 rec.latest_metrics["tcp.retrans_pct"] = float(net["retrans_pct"])
             state_counts = net.get("state_counts")
-            if isinstance(state_counts, dict) and isinstance(state_counts.get("CLOSE-WAIT"), (int, float)):
-                rec.latest_metrics["socket.close_wait"] = float(state_counts["CLOSE-WAIT"])
+            if isinstance(state_counts, dict):
+                cw = state_counts.get("CLOSE_WAIT", state_counts.get("CLOSE-WAIT"))
+                if isinstance(cw, (int, float)):
+                    rec.latest_metrics["socket.close_wait"] = float(cw)
             posture_blk = data.get("posture")
             if isinstance(posture_blk, dict):
                 self.registry.ingest_edge_heartbeat(
@@ -439,6 +519,7 @@ class FleetTelemetryCollector:
         *,
         secret: Optional[str] = None,
         host_id: str = "win-sql-use1-az1-01",
+        ssl_context: Optional[object] = None,
     ) -> bool:
         """Relay-to-Global Forwarding (--role=relay -> --role=global): pushes signed heartbeat + posture envelope."""
         now = time.time()
@@ -475,7 +556,9 @@ class FleetTelemetryCollector:
                 "security": {"failed_controls": list(rec.failed_controls)},
             },
         }
-        ok, _err = push_upstream_envelope_safe(upstream_url, envelope, secret=secret, timeout_sec=0.8)
+        ok, _err = push_upstream_envelope_safe(
+            upstream_url, envelope, secret=secret, timeout_sec=0.8, ssl_context=ssl_context  # type: ignore[arg-type]
+        )
         if ok:
             self.edge_circuit_breaker.record_success(breaker_key)
             return True

@@ -1,0 +1,35 @@
+# pmfleet Tri-OS Fleet Good-Minute SLO & Blast-Radius Control Tower (systemd service)
+# Install under ~/.config/systemd/user/pmfleet.service (user mode) or /etc/systemd/system/pmfleet.service.
+# See deploy/README.md for TLS/mTLS & HMAC environment file configuration.
+
+[Unit]
+Description=pmfleet Tri-OS Fleet Control Tower (127.0.0.1:8775)
+Documentation=https://github.com/mikegba/pmfleet/blob/main/deploy/README.md
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/pmfleet/app
+Environment=PYTHONUNBUFFERED=1
+# Optional secrets/TLS environment file (chmod 600):
+# PMFLEET_TLS_CERT=/etc/pmfleet/server.crt
+# PMFLEET_TLS_KEY=/etc/pmfleet/server.key
+# PMFLEET_TLS_CA_CERT=/etc/pmfleet/ca.crt
+# PMFLEET_RBAC_TOKEN=...
+EnvironmentFile=-%h/.config/pmfleet/pmfleet.env
+ExecStart=/usr/bin/python3 -m pmfleet.web_server --host 127.0.0.1 --port 8775 --role standalone
+Restart=on-failure
+RestartSec=5
+
+# Sandboxing & least-privilege hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ReadWritePaths=%h/.local/state/pmfleet
+
+[Install]
+WantedBy=default.target

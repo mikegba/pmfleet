@@ -12,8 +12,9 @@ It operates a cardinality-bounded two-plane telemetry architecture: **Plane A** 
 
 ## Subdirectories & System Boundaries
 
-- [`./pmfleet/README.md`](./pmfleet/README.md) — Core Tri-OS fleet telemetry engine, streaming `TDigest` and `CohortBitmapIndex` sketches, expected-host `FleetRegistry` and Six-Lens holistic health evaluator, Plane B `CulpritStore`, single-pass G-test, directional TCP, and cross-layer ESXi/Kubernetes attribution engine, macOS Mach/`sysctl` collector, SSRF/HMAC edge bridge, OpenMetrics Stream A exporter, and three-route 4K HTTP server (`/`, `/slo`, and `/posture`).
+- [`./pmfleet/README.md`](./pmfleet/README.md) — Core Tri-OS fleet telemetry engine, streaming `TDigest` and `CohortBitmapIndex` sketches, expected-host `FleetRegistry` and Six-Lens holistic health evaluator, Plane B `CulpritStore`, centralized CISA KEV catalog sync (`[pmfleet/kev_catalog.py:sync_cisa_kev_catalog]`), single-pass G-test, directional TCP, and cross-layer ESXi/Kubernetes attribution engine, macOS Mach/`sysctl` collector & Plane C posture (`[pmfleet/darwin_collector.py:collect_darwin_posture_envelope]`), SSRF/HMAC/replay-cache/TLS 1.2+/mTLS edge bridge (`[pmfleet/edge_bridge.py:build_server_ssl_context]`), OpenMetrics Stream A exporter, and three-route 4K HTTP/HTTPS server (`/`, `/slo`, and `/posture`).
 - [`./grafana/README.md`](./grafana/README.md) — Dashboards-as-Code generator, static 24-column/F1–F10 CI linter, and VictoriaMetrics/Prometheus recording and multi-window alert rule generator for the 4K 16:9 Fleet Cockpit.
+- [`./deploy/README.md`](./deploy/README.md) — OS service manifests for running `pmfleet` as a managed daemon on Windows (`deploy/windows/Register-PmfleetTask.ps1`), Linux (`deploy/linux/pmfleet.service`), and macOS (`deploy/macos/com.pmfleet.agent.plist`).
 
 ---
 
@@ -61,17 +62,39 @@ It operates a cardinality-bounded two-plane telemetry architecture: **Plane A** 
 
 ---
 
-## Quick Start
+## Quick Start (`v0.2.0`, Zero Runtime Dependencies)
 
-`pmfleet` requires only **Python 3.12+** (standard library only for runtime; `playwright` optional for headless browser E2E verification).
+`pmfleet` requires only **Python 3.12+** (standard library only for runtime; `pytest` and `playwright` optional for dev/E2E verification).
 
-### 1. Launch the Three-Route `pmfleet` Server (`/`, `/slo`, and `/posture`)
+### 1. Clean-Clone Installation
 ```powershell
-cd c:\Users\adm1xrw\Projects\External\pmfleet
+git clone https://github.com/mikegba/pmfleet.git
+cd pmfleet
+# Optional install providing the `pmfleet` console script:
+python -m pip install --no-build-isolation --no-deps .
+```
+
+### 2. Launch the Three-Route `pmfleet` Server (`/`, `/slo`, and `/posture`)
+```powershell
 python -m pmfleet --port 8775
 ```
 
-### 2. Generate & Lint the Grafana Dashboards-as-Code Suite
+With **TLS 1.2+ / mTLS** and **HMAC-SHA256 edge authentication** (with 300s replay cache and 256 KiB pre-read payload limit):
+
+```powershell
+python -m pmfleet --host 127.0.0.1 --port 8775 \
+  --hmac-secret "<shared-secret>" \
+  --tls-cert server.crt --tls-key server.key --tls-ca-cert ca.crt
+```
+
+*(On POSIX hosts, private key permissions must be `<= 0600`.)*
+
+### 3. Optional Centralized CISA KEV Catalog Sync
+```powershell
+python -c "from pmfleet.kev_catalog import sync_cisa_kev_catalog; print(sync_cisa_kev_catalog()['count'])"
+```
+
+### 4. Generate & Lint the Grafana Dashboards-as-Code Suite
 ```powershell
 python grafana/generate_fleet_dashboard.py
 python grafana/fleet_slo_rules.py
@@ -82,7 +105,7 @@ python grafana/fleet_slo_rules.py
 ## System Verification
 
 ```bash
-python -m unittest discover -s tests -p "test_*.py" -v
+pytest -q
 python tests/validate_fleet_ui.py
 python grafana/generate_fleet_dashboard.py
 ```

@@ -315,9 +315,16 @@ class FleetRegistry:
         tcp_telemetry_source: str = "ESTATS",
         psi_native: bool = False,
         posture: Optional[Dict[str, object]] = None,
+        role: Optional[str] = None,
+        az: Optional[str] = None,
+        rack: Optional[str] = None,
+        pmhost_url: Optional[str] = None,
+        infra_meta: Optional[Dict[str, object]] = None,
+        culprit_envelope: Optional[Dict[str, object]] = None,
         now: Optional[float] = None,
     ) -> Tuple[bool, str]:
         """Validate composite identity tuple (machine_id, hostname, os_kind, boot_id) and update state."""
+        _ = culprit_envelope  # Handled by FleetTelemetryCollector.culprit_store
         ts = time.time() if now is None else now
         rec = self.hosts.get(host_id)
         if rec is None:
@@ -327,6 +334,10 @@ class FleetRegistry:
                 os_kind=os_kind,
                 machine_id=machine_id,
                 boot_id=boot_id,
+                role=role or "general",
+                az=az or "use1-az1",
+                rack=rack or "R01",
+                pmhost_url=pmhost_url or "",
             )
             self.hosts[host_id] = rec
         else:
@@ -334,6 +345,26 @@ class FleetRegistry:
             if rec.machine_id and machine_id and rec.machine_id != machine_id:
                 rec.identity_mismatch = True
                 return False, f"IDENTITY_MISMATCH: expected machine_id={rec.machine_id}, got {machine_id}"
+            if role:
+                rec.role = role
+            if az:
+                rec.az = az
+            if rack:
+                rec.rack = rack
+            if pmhost_url:
+                rec.pmhost_url = pmhost_url
+
+        if isinstance(infra_meta, dict):
+            if isinstance(infra_meta.get("vm_uuid"), str):
+                rec.vm_uuid = html.escape(infra_meta["vm_uuid"][:64], quote=True)
+            if isinstance(infra_meta.get("esxi_host"), str):
+                rec.esxi_host = html.escape(infra_meta["esxi_host"][:64], quote=True)
+            if isinstance(infra_meta.get("k8s_cluster"), str):
+                rec.k8s_cluster = html.escape(infra_meta["k8s_cluster"][:64], quote=True)
+            if isinstance(infra_meta.get("esxi_cpu_ready_pct"), (int, float)):
+                rec.latest_metrics["esxi.cpu_ready_pct"] = float(infra_meta["esxi_cpu_ready_pct"])
+            if isinstance(infra_meta.get("k8s_cgroup_throttled_pct"), (int, float)):
+                rec.latest_metrics["k8s.cgroup_throttled_pct"] = float(infra_meta["k8s_cgroup_throttled_pct"])
 
         rec.identity_mismatch = False
         rec.consecutive_timeouts = 0

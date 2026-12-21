@@ -22,12 +22,19 @@ import hmac
 import html
 import json
 import os
+import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
-from .edge_bridge import fetch_edge_pmhost_safe, verify_fleet_signature
+from .edge_bridge import (
+    HmacReplayCache,
+    build_client_ssl_context,
+    build_server_ssl_context,
+    fetch_edge_pmhost_safe,
+    verify_fleet_signature,
+)
 from .fleet_collector import FleetTelemetryCollector
 from .vm_bridge import format_openmetrics_stream_a
 
@@ -91,7 +98,29 @@ class ResilientFleetHTTPServer(ThreadingHTTPServer):
     allowed_hosts: Optional[FrozenSet[str]] = None
     hmac_secret: Optional[str] = None
     rbac_token: Optional[str] = None
+    tls_context: Optional[ssl.SSLContext] = None
+    tls_handshake_timeout: float = 5.0
+    edge_ssl_context: Optional[ssl.SSLContext] = None
     collector: FleetTelemetryCollector = _COLLECTOR
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self.replay_cache = HmacReplayCache(max_entries=8192, ttl_sec=300)
+
+    def get_request(self):  # type: ignore[override]
+        conn, addr = super().get_request()
+        if self.tls_context is not None:
+            conn.settimeout(self.tls_handshake_timeout)
+            try:
+                conn = self.tls_context.wrap_socket(conn, server_side=True)
+            except Exception:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                raise
+            conn.settimeout(None)
+        return conn, addr
 
 
 class FleetRequestHandler(BaseHTTPRequestHandler):
@@ -190,7 +219,10 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                     )
                     return
                 rbac_ok = self._is_rbac_authorized(qs)
-                live_data, err = fetch_edge_pmhost_safe(rec.pmhost_url, window_sec=60, timeout_sec=0.8)
+                edge_ssl_ctx = getattr(self.server, "edge_ssl_context", None)
+                live_data, err = fetch_edge_pmhost_safe(
+                    rec.pmhost_url, window_sec=60, timeout_sec=0.8, ssl_context=edge_ssl_ctx
+                )
                 out = {
                     "host_id": rec.host_id,
                     "hostname": rec.hostname,
@@ -299,9 +331,16 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
             self._safe_write(404, "text/plain; charset=utf-8", b"Not Found")
             return
 
-        content_len = int(self.headers.get("Content-Length", "0") or "0")
-        if content_len <= 0 or content_len > 256 * 1024:
+        try:
+            content_len = int(self.headers.get("Content-Length", "0") or "0")
+        except ValueError:
             self._safe_write(400, "application/json; charset=utf-8", b'{"error":"invalid_content_length"}')
+            return
+        if content_len <= 0:
+            self._safe_write(400, "application/json; charset=utf-8", b'{"error":"invalid_content_length"}')
+            return
+        if content_len > 256 * 1024:
+            self._safe_write(413, "application/json; charset=utf-8", b'{"error":"payload_too_large"}')
             return
         raw_body = self.rfile.read(content_len)
 
@@ -315,6 +354,10 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
             if not verify_fleet_signature(raw_body, sig, ts_hdr, secret):
                 self._safe_write(401, "application/json; charset=utf-8", b'{"error":"invalid_hmac_signature"}')
                 return
+            replay_cache = getattr(self.server, "replay_cache", None)
+            if replay_cache is not None and not replay_cache.check_and_record(sig, ts_hdr):
+                self._safe_write(401, "application/json; charset=utf-8", b'{"error":"replayed_hmac_signature"}')
+                return
 
         try:
             data = json.loads(raw_body.decode("utf-8"))
@@ -327,6 +370,12 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
             slis = data.get("slis") or {}
             provenance = data.get("provenance") or {}
             posture = data.get("posture") if isinstance(data.get("posture"), dict) else None
+            role = sanitize_edge_string(data.get("role", ""), max_len=32) or None
+            az = sanitize_edge_string(data.get("az", ""), max_len=32) or None
+            rack = sanitize_edge_string(data.get("rack", ""), max_len=16) or None
+            pmhost_url = str(data.get("pmhost_url") or "")[:128].strip() or None
+            infra_meta = data.get("infra_meta") if isinstance(data.get("infra_meta"), dict) else None
+            culprit_envelope = data.get("culprit_envelope") if isinstance(data.get("culprit_envelope"), dict) else None
 
             coll: FleetTelemetryCollector = getattr(self.server, "collector", _COLLECTOR)
             ok, msg = coll.ingest_edge_heartbeat(
@@ -340,6 +389,12 @@ class FleetRequestHandler(BaseHTTPRequestHandler):
                 provenance=provenance,
                 psi_native=bool(data.get("psi_native", False)),
                 posture=posture,
+                role=role,
+                az=az,
+                rack=rack,
+                pmhost_url=pmhost_url,
+                infra_meta=infra_meta,
+                culprit_envelope=culprit_envelope,
             )
             status_code = 200 if ok else 409
             self._safe_write(
@@ -383,25 +438,74 @@ def main() -> None:
         default=os.environ.get("PMFLEET_UPSTREAM_URL"),
         help="Optional upstream global coordinator URL when running with --role=relay",
     )
+    parser.add_argument(
+        "--tls-cert",
+        default=os.environ.get("PMFLEET_TLS_CERT"),
+        help="Server TLS certificate PEM file (enables HTTPS TLS 1.2+)",
+    )
+    parser.add_argument(
+        "--tls-key",
+        default=os.environ.get("PMFLEET_TLS_KEY"),
+        help="Server TLS private key PEM file (POSIX permissions must be <= 0600)",
+    )
+    parser.add_argument(
+        "--tls-ca-cert",
+        default=os.environ.get("PMFLEET_TLS_CA_CERT"),
+        help="Optional CA certificate PEM file to require client certificates (mTLS)",
+    )
+    parser.add_argument(
+        "--upstream-ca-cert",
+        default=os.environ.get("PMFLEET_UPSTREAM_CA_CERT"),
+        help="Optional CA bundle PEM for verifying upstream/edge HTTPS peers",
+    )
+    parser.add_argument(
+        "--upstream-client-cert",
+        default=os.environ.get("PMFLEET_UPSTREAM_CLIENT_CERT"),
+        help="Optional client certificate PEM for mTLS relay/edge calls",
+    )
+    parser.add_argument(
+        "--upstream-client-key",
+        default=os.environ.get("PMFLEET_UPSTREAM_CLIENT_KEY"),
+        help="Optional client private key PEM for mTLS relay/edge calls",
+    )
     args = parser.parse_args()
+
+    server_tls_ctx: Optional[ssl.SSLContext] = None
+    if args.tls_cert or args.tls_key:
+        if not (args.tls_cert and args.tls_key):
+            parser.error("--tls-cert and --tls-key must be supplied together")
+        server_tls_ctx = build_server_ssl_context(args.tls_cert, args.tls_key, ca_file=args.tls_ca_cert)
+
+    client_tls_ctx: Optional[ssl.SSLContext] = None
+    if args.upstream_ca_cert or args.upstream_client_cert:
+        client_tls_ctx = build_client_ssl_context(
+            ca_file=args.upstream_ca_cert,
+            cert_file=args.upstream_client_cert,
+            key_file=args.upstream_client_key,
+        )
 
     _COLLECTOR.start_sampler(
         interval_sec=1.0,
         upstream_url=args.upstream_url if args.role == "relay" else None,
         hmac_secret=args.hmac_secret,
+        ssl_context=client_tls_ctx,
     )
     server = ResilientFleetHTTPServer((args.host, args.port), FleetRequestHandler)
     server.allowed_hosts = allowed_hosts(args.host, args.allow_host)
     server.hmac_secret = args.hmac_secret
     server.rbac_token = args.rbac_token
     server.upstream_url = args.upstream_url
+    server.tls_context = server_tls_ctx
+    server.edge_ssl_context = client_tls_ctx
     server.collector = _COLLECTOR
-    print(f"[pmfleet] Three-Route Fleet Control Tower ({args.role} mode) running:")
-    print(f"  -> App 1 (Fleet Pill & 3-Across Flyouts): http://{args.host}:{args.port}/")
-    print(f"  -> App 2 (4K 16:9 9-Band Fleet SLO):      http://{args.host}:{args.port}/slo")
-    print(f"  -> App 3 (Weekly Six-Lens Posture):       http://{args.host}:{args.port}/posture")
-    print(f"  -> Fleet Summary API:                     http://{args.host}:{args.port}/api/fleet/summary")
-    print(f"  -> OpenMetrics Stream A:                  http://{args.host}:{args.port}/metrics")
+    scheme = "https" if server_tls_ctx is not None else "http"
+    mtls_note = " + mTLS" if (server_tls_ctx is not None and args.tls_ca_cert) else ""
+    print(f"[pmfleet] Three-Route Fleet Control Tower ({args.role} mode, {scheme.upper()}{mtls_note}) running:")
+    print(f"  -> App 1 (Fleet Pill & 3-Across Flyouts): {scheme}://{args.host}:{args.port}/")
+    print(f"  -> App 2 (4K 16:9 9-Band Fleet SLO):      {scheme}://{args.host}:{args.port}/slo")
+    print(f"  -> App 3 (Weekly Six-Lens Posture):       {scheme}://{args.host}:{args.port}/posture")
+    print(f"  -> Fleet Summary API:                     {scheme}://{args.host}:{args.port}/api/fleet/summary")
+    print(f"  -> OpenMetrics Stream A:                  {scheme}://{args.host}:{args.port}/metrics")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
