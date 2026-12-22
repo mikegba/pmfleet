@@ -155,6 +155,9 @@ class FleetTelemetryCollector:
         self._stop_event = threading.Event()
         self._sampler_thread: Optional[threading.Thread] = None
         self._tick_count = 0
+        self._last_tick_mono: float = time.monotonic()
+        self._pmcd_failures_total: int = 0
+        self._webhook_emitter: Optional[object] = None
 
         # Rolling history rings (global fleet baseline)
         self._history_ts: Deque[str] = deque(maxlen=self.history_len)
@@ -405,6 +408,16 @@ class FleetTelemetryCollector:
                 self._sync_posture_bitmaps(rec)
             return ok, msg
 
+    def attach_webhook_emitter(self, emitter: Optional[object]) -> None:
+        """Attach an optional `StatelessWebhookEmitter` evaluated on every fleet sampler tick."""
+        with self._lock:
+            self._webhook_emitter = emitter
+
+    def record_pmcd_failure(self) -> None:
+        """Increment the self-monitoring watchdog pmcd failure counter."""
+        with self._lock:
+            self._pmcd_failures_total += 1
+
     def start_sampler(
         self,
         interval_sec: float = 1.0,
@@ -422,7 +435,12 @@ class FleetTelemetryCollector:
             while not self._stop_event.is_set():
                 try:
                     self._record_fleet_tick()
+                    with self._lock:
+                        self._last_tick_mono = time.monotonic()
+                        emitter = self._webhook_emitter
                     self.poll_local_pmhost_edge(ssl_context=ssl_context)
+                    if emitter is not None and hasattr(emitter, "evaluate_snapshot_transitions"):
+                        emitter.evaluate_snapshot_transitions(self.view_fleet_snapshot())
                     if upstream_url:
                         self.push_to_upstream_coordinator(
                             upstream_url, secret=hmac_secret, ssl_context=ssl_context
@@ -928,10 +946,24 @@ class FleetTelemetryCollector:
             )
 
             filter_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            poll_age_s = round(max(0.0, time.monotonic() - self._last_tick_mono), 2)
+            wh_stats = (
+                self._webhook_emitter.stats()  # type: ignore[attr-defined]
+                if (self._webhook_emitter is not None and hasattr(self._webhook_emitter, "stats"))
+                else {}
+            )
+            watchdog = {
+                "poll_age_s": poll_age_s,
+                "pmcd_failures_total": int(self._pmcd_failures_total),
+                "webhook_failures_total": int(wh_stats.get("failures_total", 0)),
+                "webhook_dropped_total": int(wh_stats.get("dropped_total", 0)),
+                "stalled": bool(poll_age_s > 10.0),
+            }
             return {
                 "timestamp": time.strftime("%H:%M:%S"),
                 "utc_timestamp": time.strftime("%H:%M:%S UTC", time.gmtime()),
                 "filter_latency_ms": filter_ms,
+                "watchdog": watchdog,
                 "active_filters": {
                     "os": os_filter,
                     "role": role_filter,
