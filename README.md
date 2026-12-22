@@ -6,6 +6,8 @@
 
 It operates a cardinality-bounded two-plane telemetry architecture: **Plane A** aggregates continuous low-cardinality SLIs, `uint64` 64-minute bitmaps (`[pmfleet/sketches.py:push_minute_bit]`), Roaring-style cohort bitsets (`[pmfleet/sketches.py:CohortBitmapIndex]`), and associative `t-digest` quantile sketches (`[pmfleet/sketches.py:TDigest]`), while **Plane B** (`[pmfleet/culprit_store.py:CulpritStore]`, `[pmfleet/edge_bridge.py:fetch_edge_pmhost_safe]`) captures top-K culprit processes/sockets on degraded minutes and proxies on-demand single-host diagnostics.
 
+- **White Paper (Data-Driven Technical Rationale & Evidence):** [`docs/PMFLEET_WHITE_PAPER.md`](docs/PMFLEET_WHITE_PAPER.md)
+- **User Guide (Platform/Support Engineers & Incident Responders):** [`docs/PMFLEET_USER_GUIDE.md`](docs/PMFLEET_USER_GUIDE.md)
 - **Design Brief & Product Requirements Document (PRD):** [`docs/PMFLEET_DESIGN_BRIEF_AND_PRD.md`](docs/PMFLEET_DESIGN_BRIEF_AND_PRD.md)
 
 ---
