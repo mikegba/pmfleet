@@ -345,6 +345,16 @@ class FleetRegistry:
             if rec.machine_id and machine_id and rec.machine_id != machine_id:
                 rec.identity_mismatch = True
                 return False, f"IDENTITY_MISMATCH: expected machine_id={rec.machine_id}, got {machine_id}"
+            # Hydrate pending pre-registered inventory targets on their first live heartbeat
+            if not rec.machine_id and machine_id:
+                rec.machine_id = machine_id
+            if rec.boot_id == "pending" or not rec.hostname:
+                if hostname:
+                    rec.hostname = hostname
+                if os_kind:
+                    rec.os_kind = os_kind
+                if boot_id:
+                    rec.boot_id = boot_id
             if role:
                 rec.role = role
             if az:
