@@ -33,6 +33,7 @@ from .pmcd_client import (
     PmcdPmapiClient,
     scale_space_to_bytes,
     scale_time_to_seconds,
+    validate_archivefile,
     validate_hostspec,
 )
 from .registry import HostInventoryRecord
@@ -105,11 +106,12 @@ def _first_str(values: Dict[str, List[Tuple[Optional[int], Any]]], name: str) ->
 
 @dataclass(frozen=True)
 class PmcdTargetSpec:
-    """Configuration for a single host pmcd, aggregator pmcd/pmproxy tier, or lower-tier pmfleet relay."""
+    """Configuration for a single host pmcd, pmlogger archive, aggregator tier, or lower-tier pmfleet relay."""
 
     host_id: str
-    kind: str = "pmcd_host"  # "pmcd_host" | "pmcd_aggregator" | "pmfleet_relay"
+    kind: str = "pmcd_host"  # "pmcd_host" | "pmcd_archive" | "pmcd_aggregator" | "pmfleet_relay"
     pmcd_host: str = ""
+    archivefile: str = ""
     pmproxy_url: str = DEFAULT_PMPROXY_URL
     url: str = ""
     role: str = "general"
@@ -153,6 +155,7 @@ def _expand_inventory_entries(
     entries: Sequence[Dict[str, Any]],
     *,
     default_pmproxy_url: str,
+    allowed_archive_root: Optional[Path] = None,
     parent_id: str = "",
     parent_region: str = "local",
     parent_az: str = "local-az1",
@@ -168,17 +171,25 @@ def _expand_inventory_entries(
         if not isinstance(entry, dict):
             continue
         kind = str(entry.get("kind") or "pmcd_host").strip().lower()
-        if kind not in ("pmcd_host", "pmcd_aggregator", "pmfleet_relay"):
+        if kind not in ("pmcd_host", "pmcd_archive", "pmcd_aggregator", "pmfleet_relay"):
             raise ValueError(f"Unsupported inventory target kind: {kind!r}")
         pmproxy_url = str(entry.get("pmproxy_url") or default_pmproxy_url).strip()
         region = str(entry.get("region") or parent_region)[:32]
         az = str(entry.get("az") or parent_az)[:32]
         rack = str(entry.get("rack") or parent_rack)[:16]
-        role = str(entry.get("role") or ("aggregator" if kind != "pmcd_host" else "general"))[:32]
+        role = str(entry.get("role") or ("aggregator" if kind in ("pmcd_aggregator", "pmfleet_relay") else "general"))[:32]
         pmcd_host_raw = str(entry.get("pmcd_host") or "").strip()
         pmcd_host = validate_hostspec(pmcd_host_raw) if pmcd_host_raw else ""
+        archive_raw = str(entry.get("archivefile") or "").strip()
+        archive_path = ""
+        if kind == "pmcd_archive":
+            if not archive_raw:
+                raise ValueError("pmcd_archive target requires non-empty 'archivefile'")
+            if allowed_archive_root is None:
+                raise ValueError("pmcd_archive targets require --allow-archive-dir (PMFLEET_ARCHIVE_ROOT)")
+            archive_path = validate_archivefile(archive_raw, allowed_archive_root)
         relay_url = str(entry.get("url") or "").strip()
-        raw_hid = str(entry.get("host_id") or pmcd_host or relay_url or "target")
+        raw_hid = str(entry.get("host_id") or pmcd_host or archive_path or relay_url or "target")
         hid = _clean_id(raw_hid)
         if hid in seen:
             raise ValueError(f"Duplicate or cyclic target host_id in inventory: {hid!r}")
@@ -203,6 +214,7 @@ def _expand_inventory_entries(
                 host_id=hid,
                 kind=kind,
                 pmcd_host=pmcd_host,
+                archivefile=archive_path,
                 pmproxy_url=pmproxy_url,
                 url=relay_url,
                 role=role,
@@ -220,6 +232,7 @@ def _expand_inventory_entries(
                 _expand_inventory_entries(
                     children,
                     default_pmproxy_url=pmproxy_url,
+                    allowed_archive_root=allowed_archive_root,
                     parent_id=hid,
                     parent_region=region,
                     parent_az=az,
@@ -235,6 +248,7 @@ def load_pmcd_inventory(
     inventory_path: Path,
     *,
     default_pmproxy_url: str = DEFAULT_PMPROXY_URL,
+    allowed_archive_root: Optional[Path] = None,
 ) -> List[PmcdTargetSpec]:
     """Load and validate a `pmfleet.inventory.v1` JSON file (<= 1 MiB)."""
     with inventory_path.open("rb") as fh:
@@ -245,7 +259,11 @@ def load_pmcd_inventory(
     if not isinstance(data, dict) or not isinstance(data.get("targets"), list):
         raise ValueError("Inventory JSON must be an object with a 'targets' list")
     eff_pmproxy = str(data.get("default_pmproxy_url") or default_pmproxy_url).strip()
-    return _expand_inventory_entries(data["targets"], default_pmproxy_url=eff_pmproxy)
+    return _expand_inventory_entries(
+        data["targets"],
+        default_pmproxy_url=eff_pmproxy,
+        allowed_archive_root=allowed_archive_root,
+    )
 
 
 class PmcdFleetPoller:
@@ -259,6 +277,7 @@ class PmcdFleetPoller:
         timeout_sec: float = 4.0,
         ssl_context: Optional[ssl.SSLContext] = None,
         rbac_token: Optional[str] = None,
+        allowed_archive_root: Optional[Path] = None,
         max_workers: Optional[int] = None,
     ) -> None:
         self.collector = collector
@@ -266,6 +285,7 @@ class PmcdFleetPoller:
         self.timeout_sec = max(0.3, float(timeout_sec))
         self.ssl_context = ssl_context
         self.rbac_token = rbac_token
+        self.allowed_archive_root = allowed_archive_root
         workers = max_workers if max_workers is not None else min(32, max(2, len(self.targets)))
         self._executor = concurrent.futures.ThreadPoolExecutor(
             max_workers=workers, thread_name_prefix="pmfleet-pmcd"
@@ -317,17 +337,26 @@ class PmcdFleetPoller:
         with self._clients_lock:
             client = self._clients.get(spec.host_id)
             if client is None:
-                client = PmcdPmapiClient(
-                    pmproxy_url=spec.pmproxy_url,
-                    hostspec=spec.pmcd_host,
-                    timeout_sec=self.timeout_sec,
-                    ssl_context=self.ssl_context,
-                )
+                if spec.kind == "pmcd_archive":
+                    client = PmcdPmapiClient(
+                        pmproxy_url=spec.pmproxy_url,
+                        archivefile=spec.archivefile,
+                        allowed_archive_root=self.allowed_archive_root,
+                        timeout_sec=self.timeout_sec,
+                        ssl_context=self.ssl_context,
+                    )
+                else:
+                    client = PmcdPmapiClient(
+                        pmproxy_url=spec.pmproxy_url,
+                        hostspec=spec.pmcd_host,
+                        timeout_sec=self.timeout_sec,
+                        ssl_context=self.ssl_context,
+                    )
                 self._clients[spec.host_id] = client
             return client
 
     def _poll_pmcd_target(self, spec: PmcdTargetSpec) -> Tuple[str, bool, str]:
-        if not spec.pmcd_host:
+        if spec.kind != "pmcd_archive" and not spec.pmcd_host:
             return spec.host_id, True, "gateway_only"
         now = time.time()
         breaker_key = f"pmcd:{spec.host_id}"
@@ -364,6 +393,8 @@ class PmcdFleetPoller:
             return spec.host_id, True, "ok"
         except Exception as exc:
             self.collector.edge_circuit_breaker.record_failure(breaker_key, now=now)
+            if hasattr(self.collector, "record_pmcd_failure"):
+                self.collector.record_pmcd_failure()
             with self._clients_lock:
                 self._discovered.pop(spec.host_id, None)
             return spec.host_id, False, str(exc)

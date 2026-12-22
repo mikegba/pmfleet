@@ -491,6 +491,27 @@ def main() -> None:
         help="Polling interval in seconds for pmcd/aggregator targets (default: 5.0)",
     )
     parser.add_argument(
+        "--allow-archive-dir",
+        default=os.environ.get("PMFLEET_ARCHIVE_ROOT"),
+        help="Mandatory root directory bounding allowed kind='pmcd_archive' inventory paths (env PMFLEET_ARCHIVE_ROOT)",
+    )
+    parser.add_argument(
+        "--webhook-url",
+        default=os.environ.get("PMFLEET_WEBHOOK_URL"),
+        help="Optional outbound HTTP/HTTPS webhook URL for stateless state-transition alerts (env PMFLEET_WEBHOOK_URL)",
+    )
+    parser.add_argument(
+        "--webhook-secret",
+        default=os.environ.get("PMFLEET_WEBHOOK_SECRET"),
+        help="Optional HMAC-SHA256 signing secret for outbound webhooks (env PMFLEET_WEBHOOK_SECRET)",
+    )
+    parser.add_argument(
+        "--webhook-cooldown",
+        type=float,
+        default=float(os.environ.get("PMFLEET_WEBHOOK_COOLDOWN", "300.0")),
+        help="Per-alert-key deduplication cooldown in seconds for outbound webhooks (default: 300.0)",
+    )
+    parser.add_argument(
         "--no-seed",
         action="store_true",
         default=os.environ.get("PMFLEET_NO_SEED", "").lower() in ("1", "true", "yes"),
@@ -498,9 +519,16 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    archive_root = Path(args.allow_archive_dir) if args.allow_archive_dir else None
     pmcd_specs = []
     if args.pmcd_inventory:
-        pmcd_specs.extend(load_pmcd_inventory(Path(args.pmcd_inventory), default_pmproxy_url=args.pmproxy_url))
+        pmcd_specs.extend(
+            load_pmcd_inventory(
+                Path(args.pmcd_inventory),
+                default_pmproxy_url=args.pmproxy_url,
+                allowed_archive_root=archive_root,
+            )
+        )
     if args.pmcd_targets:
         pmcd_specs.extend(parse_pmcd_targets_arg(args.pmcd_targets, default_pmproxy_url=args.pmproxy_url))
 
@@ -521,6 +549,18 @@ def main() -> None:
             key_file=args.upstream_client_key,
         )
 
+    webhook_emitter = None
+    if args.webhook_url:
+        from .webhook_emitter import StatelessWebhookEmitter
+
+        webhook_emitter = StatelessWebhookEmitter(
+            args.webhook_url,
+            secret=args.webhook_secret,
+            cooldown_sec=args.webhook_cooldown,
+            ssl_context=client_tls_ctx,
+        ).start()
+        collector.attach_webhook_emitter(webhook_emitter)
+
     collector.start_sampler(
         interval_sec=1.0,
         upstream_url=args.upstream_url if args.role == "relay" else None,
@@ -534,6 +574,7 @@ def main() -> None:
             pmcd_specs,
             ssl_context=client_tls_ctx,
             rbac_token=args.rbac_token,
+            allowed_archive_root=archive_root,
         ).start(interval_sec=args.pmcd_interval)
     server = ResilientFleetHTTPServer((args.host, args.port), FleetRequestHandler)
     server.allowed_hosts = allowed_hosts(args.host, args.allow_host)
@@ -558,6 +599,8 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if webhook_emitter is not None:
+            webhook_emitter.stop()
         if pmcd_poller is not None:
             pmcd_poller.close()
         server.server_close()

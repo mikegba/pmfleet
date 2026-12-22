@@ -73,4 +73,20 @@ def format_openmetrics_stream_a(snapshot: Dict[str, object]) -> str:
             ]
         )
 
+    wd = snapshot.get("watchdog", {})
+    if isinstance(wd, dict) and wd:
+        lines.extend(
+            [
+                "# HELP pmfleet_watchdog_poll_age_seconds Age in seconds since the last pmfleet sampler tick",
+                "# TYPE pmfleet_watchdog_poll_age_seconds gauge",
+                f'pmfleet_watchdog_poll_age_seconds {float(wd.get("poll_age_s", 0.0) or 0.0)}',
+                "# HELP pmfleet_watchdog_pmcd_failures_total Cumulative pmcd/pmproxy target polling failures",
+                "# TYPE pmfleet_watchdog_pmcd_failures_total counter",
+                f'pmfleet_watchdog_pmcd_failures_total {int(wd.get("pmcd_failures_total", 0) or 0)}',
+                "# HELP pmfleet_watchdog_webhook_failures_total Cumulative outbound webhook delivery failures",
+                "# TYPE pmfleet_watchdog_webhook_failures_total counter",
+                f'pmfleet_watchdog_webhook_failures_total {int(wd.get("webhook_failures_total", 0) or 0)}',
+            ]
+        )
+
     return "\n".join(lines) + "\n"

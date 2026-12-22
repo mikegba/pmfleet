@@ -15,6 +15,7 @@ It operates a cardinality-bounded two-plane telemetry architecture: **Plane A** 
 - [`./pmfleet/README.md`](./pmfleet/README.md) — Core Tri-OS fleet telemetry engine, streaming `TDigest` and `CohortBitmapIndex` sketches, expected-host `FleetRegistry` and Six-Lens holistic health evaluator, Plane B `CulpritStore`, centralized CISA KEV catalog sync (`[pmfleet/kev_catalog.py:sync_cisa_kev_catalog]`), single-pass G-test, directional TCP, and cross-layer ESXi/Kubernetes attribution engine, macOS Mach/`sysctl` collector & Plane C posture (`[pmfleet/darwin_collector.py:collect_darwin_posture_envelope]`), SSRF/HMAC/replay-cache/TLS 1.2+/mTLS edge bridge (`[pmfleet/edge_bridge.py:build_server_ssl_context]`), OpenMetrics Stream A exporter, and three-route 4K HTTP/HTTPS server (`/`, `/slo`, and `/posture`).
 - [`./grafana/README.md`](./grafana/README.md) — Dashboards-as-Code generator, static 24-column/F1–F10 CI linter, and VictoriaMetrics/Prometheus recording and multi-window alert rule generator for the 4K 16:9 Fleet Cockpit.
 - [`./deploy/README.md`](./deploy/README.md) — OS service manifests for running `pmfleet` as a managed daemon on Windows (`deploy/windows/Register-PmfleetTask.ps1`), Linux (`deploy/linux/pmfleet.service`), and macOS (`deploy/macos/com.pmfleet.agent.plist`).
+- [`./packaging/README.md`](./packaging/README.md) — Reproducible Windows portable/MSI (`Build-PortableBundle.ps1`, `pmfleet.wxs`) and Linux `.deb`/`.rpm` (`build_deb.sh`, `pmfleet.spec`) package builders for `v0.3.0`.
 
 ---
 
@@ -62,11 +63,11 @@ It operates a cardinality-bounded two-plane telemetry architecture: **Plane A** 
 
 ---
 
-## Quick Start (`v0.2.0`, Zero Runtime Dependencies)
+## Quick Start (`v0.3.0`, Zero Runtime Dependencies)
 
 `pmfleet` requires only **Python 3.12+** (standard library only for runtime; `pytest` and `playwright` optional for dev/E2E verification).
 
-### 1. Clean-Clone Installation
+### 1. Clean-Clone Installation & Native Packaging
 ```powershell
 git clone https://github.com/mikegba/pmfleet.git
 cd pmfleet
@@ -74,19 +75,30 @@ cd pmfleet
 python -m pip install --no-build-isolation --no-deps .
 ```
 
+Native Windows portable/MSI and Linux `.deb`/`.rpm` package builders live in [`packaging/README.md`](packaging/README.md).
+
 ### 2. Launch the Three-Route `pmfleet` Server (`/`, `/slo`, and `/posture`)
 ```powershell
 python -m pmfleet --port 8775
 ```
 
-To poll a live set of host `pmcd` daemons and/or hierarchical aggregator nodes via `pmproxy` PMAPI (automatically disabling the synthetic 48-host demo fleet and surfacing unreachable targets honestly as `DARK`):
+To poll a live set of host `pmcd` daemons, `pmlogger` archives (`kind: "pmcd_archive"`), and/or hierarchical aggregator nodes via `pmproxy` PMAPI (automatically disabling the synthetic 48-host demo fleet and surfacing unreachable targets honestly as `DARK`):
 
 ```powershell
 # Direct list of pmcd hosts via local or gateway pmproxy:
 python -m pmfleet --port 8775 --pmcd-targets 127.0.0.1:44321,linux-01.internal:44321 --pmproxy-url http://127.0.0.1:44322
 
-# Hierarchical inventory manifest (host pmcds, aggregator pmcd/pmproxy gateways, and lower-tier pmfleet relays):
-python -m pmfleet --port 8775 --pmcd-inventory fleet-inventory.json
+# Hierarchical inventory manifest (pmcd_host, pmcd_archive, pmcd_aggregator, pmfleet_relay):
+python -m pmfleet --port 8775 --pmcd-inventory fleet-inventory.json --allow-archive-dir /var/log/pcp/pmlogger
+```
+
+With **Stateless HMAC-SHA256 Outbound Webhooks** (`PMFLEET_WEBHOOK_URL`, `PMFLEET_WEBHOOK_SECRET`, `PMFLEET_WEBHOOK_COOLDOWN`) and **Self-Monitoring Watchdog** (`watchdog` in `/api/fleet/summary` and `pmfleet_watchdog_*` gauges/counters on `/metrics`):
+
+```powershell
+python -m pmfleet --port 8775 `
+  --webhook-url https://hooks.internal/pmfleet `
+  --webhook-secret "<webhook-secret>" `
+  --webhook-cooldown 300
 ```
 
 With **TLS 1.2+ / mTLS** and **HMAC-SHA256 edge authentication** (with 300s replay cache and 256 KiB pre-read payload limit):

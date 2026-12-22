@@ -1,6 +1,6 @@
 """pmfleet — Tri-OS (Windows, Linux, macOS) Fleet Good-Minute SLO & Blast-Radius Control Tower."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from .attribution_engine import (
     attribute_cohort_common_factors,
