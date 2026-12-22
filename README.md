@@ -79,6 +79,16 @@ python -m pip install --no-build-isolation --no-deps .
 python -m pmfleet --port 8775
 ```
 
+To poll a live set of host `pmcd` daemons and/or hierarchical aggregator nodes via `pmproxy` PMAPI (automatically disabling the synthetic 48-host demo fleet and surfacing unreachable targets honestly as `DARK`):
+
+```powershell
+# Direct list of pmcd hosts via local or gateway pmproxy:
+python -m pmfleet --port 8775 --pmcd-targets 127.0.0.1:44321,linux-01.internal:44321 --pmproxy-url http://127.0.0.1:44322
+
+# Hierarchical inventory manifest (host pmcds, aggregator pmcd/pmproxy gateways, and lower-tier pmfleet relays):
+python -m pmfleet --port 8775 --pmcd-inventory fleet-inventory.json
+```
+
 With **TLS 1.2+ / mTLS** and **HMAC-SHA256 edge authentication** (with 300s replay cache and 256 KiB pre-read payload limit):
 
 ```powershell

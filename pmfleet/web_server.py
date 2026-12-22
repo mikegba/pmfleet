@@ -36,6 +36,7 @@ from .edge_bridge import (
     verify_fleet_signature,
 )
 from .fleet_collector import FleetTelemetryCollector
+from .pmcd_fleet_poller import PmcdFleetPoller, load_pmcd_inventory, parse_pmcd_targets_arg
 from .vm_bridge import format_openmetrics_stream_a
 
 _COLLECTOR = FleetTelemetryCollector()
@@ -468,7 +469,43 @@ def main() -> None:
         default=os.environ.get("PMFLEET_UPSTREAM_CLIENT_KEY"),
         help="Optional client private key PEM for mTLS relay/edge calls",
     )
+    parser.add_argument(
+        "--pmcd-targets",
+        default=os.environ.get("PMFLEET_PMCD_TARGETS", ""),
+        help="Comma-separated list of host[:port] pmcd targets to poll via pmproxy (disables synthetic demo fleet)",
+    )
+    parser.add_argument(
+        "--pmcd-inventory",
+        default=os.environ.get("PMFLEET_PMCD_INVENTORY", ""),
+        help="Path to pmfleet.inventory.v1 JSON file listing pmcd hosts and hierarchical aggregators (disables synthetic demo fleet)",
+    )
+    parser.add_argument(
+        "--pmproxy-url",
+        default=os.environ.get("PMFLEET_PMPROXY", "http://127.0.0.1:44322"),
+        help="Default pmproxy HTTP/HTTPS PMAPI base URL for polling pmcd targets (default: http://127.0.0.1:44322)",
+    )
+    parser.add_argument(
+        "--pmcd-interval",
+        type=float,
+        default=5.0,
+        help="Polling interval in seconds for pmcd/aggregator targets (default: 5.0)",
+    )
+    parser.add_argument(
+        "--no-seed",
+        action="store_true",
+        default=os.environ.get("PMFLEET_NO_SEED", "").lower() in ("1", "true", "yes"),
+        help="Disable synthetic 48-host demo fleet (also auto-disabled whenever --pmcd-targets or --pmcd-inventory is supplied)",
+    )
     args = parser.parse_args()
+
+    pmcd_specs = []
+    if args.pmcd_inventory:
+        pmcd_specs.extend(load_pmcd_inventory(Path(args.pmcd_inventory), default_pmproxy_url=args.pmproxy_url))
+    if args.pmcd_targets:
+        pmcd_specs.extend(parse_pmcd_targets_arg(args.pmcd_targets, default_pmproxy_url=args.pmproxy_url))
+
+    real_targets_configured = bool(pmcd_specs) or bool(args.no_seed)
+    collector = FleetTelemetryCollector(seed_demo_fleet=False) if real_targets_configured else _COLLECTOR
 
     server_tls_ctx: Optional[ssl.SSLContext] = None
     if args.tls_cert or args.tls_key:
@@ -484,12 +521,20 @@ def main() -> None:
             key_file=args.upstream_client_key,
         )
 
-    _COLLECTOR.start_sampler(
+    collector.start_sampler(
         interval_sec=1.0,
         upstream_url=args.upstream_url if args.role == "relay" else None,
         hmac_secret=args.hmac_secret,
         ssl_context=client_tls_ctx,
     )
+    pmcd_poller: Optional[PmcdFleetPoller] = None
+    if pmcd_specs:
+        pmcd_poller = PmcdFleetPoller(
+            collector,
+            pmcd_specs,
+            ssl_context=client_tls_ctx,
+            rbac_token=args.rbac_token,
+        ).start(interval_sec=args.pmcd_interval)
     server = ResilientFleetHTTPServer((args.host, args.port), FleetRequestHandler)
     server.allowed_hosts = allowed_hosts(args.host, args.allow_host)
     server.hmac_secret = args.hmac_secret
@@ -497,10 +542,12 @@ def main() -> None:
     server.upstream_url = args.upstream_url
     server.tls_context = server_tls_ctx
     server.edge_ssl_context = client_tls_ctx
-    server.collector = _COLLECTOR
+    server.collector = collector
     scheme = "https" if server_tls_ctx is not None else "http"
     mtls_note = " + mTLS" if (server_tls_ctx is not None and args.tls_ca_cert) else ""
     print(f"[pmfleet] Three-Route Fleet Control Tower ({args.role} mode, {scheme.upper()}{mtls_note}) running:")
+    if pmcd_specs:
+        print(f"  -> Live PMCD / Aggregator Targets:        {len(pmcd_specs)} configured via {args.pmproxy_url} (synthetic demo disabled)")
     print(f"  -> App 1 (Fleet Pill & 3-Across Flyouts): {scheme}://{args.host}:{args.port}/")
     print(f"  -> App 2 (4K 16:9 9-Band Fleet SLO):      {scheme}://{args.host}:{args.port}/slo")
     print(f"  -> App 3 (Weekly Six-Lens Posture):       {scheme}://{args.host}:{args.port}/posture")
@@ -511,8 +558,10 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if pmcd_poller is not None:
+            pmcd_poller.close()
         server.server_close()
-        _COLLECTOR.close()
+        collector.close()
 
 
 if __name__ == "__main__":

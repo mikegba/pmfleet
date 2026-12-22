@@ -133,8 +133,15 @@ FLEET_METRIC_CATALOG: Dict[str, Dict[str, str]] = {
 class FleetTelemetryCollector:
     """OS-independent fleet aggregation engine for pmfleet (10 to 100,000+ hosts)."""
 
-    def __init__(self, history_len: int = 120, state_file: Optional[Path] = None) -> None:
+    def __init__(
+        self,
+        history_len: int = 120,
+        state_file: Optional[Path] = None,
+        *,
+        seed_demo_fleet: bool = True,
+    ) -> None:
         self.history_len = max(30, int(history_len))
+        self.seed_demo_fleet = bool(seed_demo_fleet)
         self.state_file = state_file if state_file is not None else default_culprit_db_path()
         self.registry = FleetRegistry()
         self.kev_catalog = load_kev_catalog()
@@ -160,11 +167,12 @@ class FleetTelemetryCollector:
             maxlen=self.history_len,
         )
 
-        # Initialize deterministic multi-OS representative fleet (Windows, Linux, macOS)
-        self._seed_default_fleet()
-        # Prime 30 ticks of realistic live history so initial view has a measured trajectory
-        for i in range(30):
-            self._record_fleet_tick(prime_step=i)
+        if self.seed_demo_fleet:
+            # Initialize deterministic multi-OS representative fleet (Windows, Linux, macOS)
+            self._seed_default_fleet()
+            # Prime 30 ticks of realistic live history so initial view has a measured trajectory
+            for i in range(30):
+                self._record_fleet_tick(prime_step=i)
 
     def _seed_default_fleet(self) -> None:
         """Seed a representative 48-host tri-OS fleet across Windows, Linux, and macOS cohorts."""
@@ -297,6 +305,7 @@ class FleetTelemetryCollector:
         """Thread-safe edge heartbeat & Plane B/C ingestion updating registry, culprit store, and bitmap index."""
         with self._lock:
             is_new = host_id not in self.registry.hosts
+            prev_os = self.registry.hosts[host_id].os_kind if not is_new else None
             ok, msg = self.registry.ingest_edge_heartbeat(
                 host_id,
                 machine_id=machine_id,
@@ -332,7 +341,7 @@ class FleetTelemetryCollector:
                             merged_kevs = sorted(set(rec.kev_cves) | set(matched))
                             rec.kev_cves = merged_kevs[:16]
                             rec.lens3_patch = "Critically exposed"
-                if is_new or role or az or rack:
+                if is_new or role or az or rack or (prev_os != rec.os_kind):
                     self.bitmap_index.assign_host(
                         host_id,
                         {
@@ -571,7 +580,13 @@ class FleetTelemetryCollector:
             step = prime_step if prime_step is not None else self._tick_count
             now = time.time()
 
-            for idx, (hid, rec) in enumerate(self.registry.hosts.items()):
+            if not self.seed_demo_fleet:
+                for hid, rec in self.registry.hosts.items():
+                    bkt = rec.accounting_bucket(now=now)
+                    tag = "dark" if bkt in ("DARK", "DARK_OVERRUN") else ("stale" if bkt == "STALE" else ("bad" if bkt == "FRESH_BAD" else "good"))
+                    self.bitmap_index.set_dynamic_tag(hid, "slo_state", tag, ["good", "bad", "stale", "dark"])
+
+            for idx, (hid, rec) in (enumerate(self.registry.hosts.items()) if self.seed_demo_fleet else ()):
                 if rec.maintenance_until is not None and now <= rec.maintenance_until:
                     continue
 
