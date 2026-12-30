@@ -1,6 +1,6 @@
 # `pmfleet` User Guide for Platform Engineers, Support Engineers, and Incident Responders
 
-*   **Applies to:** `pmfleet v0.3.0` (Windows, Linux, and macOS)
+*   **Applies to:** `pmfleet v0.4.0` (Windows, Linux, and macOS)
 *   **Audience:** Platform engineers, SREs, support engineers, and on-call incident responders
 
 ---
@@ -195,8 +195,8 @@ Exported low-cardinality Stream A series include `pmfleet_expected_hosts{bucket=
 | `--pmcd-interval` | — | `5.0` | Poll cadence in seconds for `pmcd`/aggregator targets |
 | `--allow-archive-dir` | `PMFLEET_ARCHIVE_ROOT` | `None` | Mandatory root directory enabling `kind="pmcd_archive"` targets |
 | `--no-seed` | `PMFLEET_NO_SEED` | `false` | Disable synthetic 48-host demo fleet explicitly |
-| `--hmac-secret` | — | `None` | HMAC-SHA256 secret authenticating `POST /api/fleet/ingest` |
-| `--rbac-token` | `PMFLEET_RBAC_TOKEN` | `None` | Token required to unredact host-level KEV & control details |
+| `--hmac-secret` / `--hmac-secret-file` | `PMFLEET_HMAC_SECRET` / `PMFLEET_HMAC_SECRET_FILE` | `None` | HMAC-SHA256 secret (or `<=0600` file) authenticating `POST /api/fleet/ingest` |
+| `--rbac-token` / `--rbac-token-file` | `PMFLEET_RBAC_TOKEN` / `PMFLEET_RBAC_TOKEN_FILE` | `None` | Token (or `<=0600` file) required to unredact host-level KEV & control details |
 | `--webhook-url` | `PMFLEET_WEBHOOK_URL` | `None` | Outbound HTTP/HTTPS webhook endpoint for transition alerts |
 | `--webhook-secret` | `PMFLEET_WEBHOOK_SECRET` | `None` | HMAC-SHA256 secret signing outbound webhooks |
 | `--webhook-cooldown` | `PMFLEET_WEBHOOK_COOLDOWN` | `300.0` | Per-alert-key deduplication cooldown in seconds |
@@ -224,5 +224,5 @@ curl.exe -s "http://127.0.0.1:8775/api/fleet/summary" | python -c "import sys,js
 
 ## 7. Native Packaging and Service Installation
 
-- **Windows / Linux / macOS daemon manifests:** See [`deploy/README.md`](../deploy/README.md).
-- **Windows portable `.zip` / WiX `.msi` and Linux `.deb` / `.rpm` builders:** See [`packaging/README.md`](../packaging/README.md).
+- **Windows / Linux / macOS daemon manifests (including hardened `launchd` with `PMFLEET_HMAC_SECRET` and TLS/mTLS):** See [`deploy/README.md`](../deploy/README.md).
+- **Windows `.zip`/`.msi`, Linux `.deb`/`.rpm`, and macOS Homebrew (`Formula/pmfleet.rb`) / `.pkg` (`packaging/macos/build-pkg.sh`) builders:** See [`packaging/README.md`](../packaging/README.md).

@@ -1,14 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Production macOS LaunchDaemon plist for pmfleet (v0.4.0).
+  Runs as dedicated unprivileged service user `_pmfleet:_pmfleet` (never root).
+  On Intel Macs, change `/opt/homebrew/bin/python3.12` to `/usr/local/bin/python3.12`.
+  Store secrets ONLY in `0600` files owned by `_pmfleet` via PMFLEET_HMAC_SECRET_FILE
+  and PMFLEET_RBAC_TOKEN_FILE (never embed plaintext secrets in this 0644 plist).
+-->
 <plist version="1.0">
 <dict>
     <key>Label</key>
     <string>com.pmfleet.agent</string>
 
+    <key>UserName</key>
+    <string>_pmfleet</string>
+    <key>GroupName</key>
+    <string>_pmfleet</string>
+
     <key>ProgramArguments</key>
     <array>
-        <string>/usr/bin/env</string>
-        <string>python3</string>
+        <string>/opt/homebrew/bin/python3.12</string>
         <string>-u</string>
         <string>-m</string>
         <string>pmfleet.web_server</string>
@@ -18,29 +29,53 @@
         <string>8775</string>
         <string>--role</string>
         <string>standalone</string>
+        <string>--no-seed</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/SHARED/pmfleet/app</string>
+    <string>/Library/Application Support/pmfleet/app</string>
 
     <key>EnvironmentVariables</key>
     <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>PYTHONUNBUFFERED</key>
         <string>1</string>
+        <!-- Verified pmfleet production environment variables (uncomment as needed):
+        <key>PMFLEET_PMCD_INVENTORY</key>
+        <string>/Library/Application Support/pmfleet/fleet-inventory.json</string>
+        <key>PMFLEET_PMCD_TARGETS</key>
+        <string>127.0.0.1:44321</string>
+        <key>PMFLEET_PMPROXY</key>
+        <string>http://127.0.0.1:44322</string>
+        <key>PMFLEET_TLS_CERT</key>
+        <string>/Library/Application Support/pmfleet/certs/server.crt</string>
+        <key>PMFLEET_TLS_KEY</key>
+        <string>/Library/Application Support/pmfleet/certs/server.key</string>
+        <key>PMFLEET_TLS_CA_CERT</key>
+        <string>/Library/Application Support/pmfleet/certs/ca.crt</string>
+        <key>PMFLEET_RBAC_TOKEN_FILE</key>
+        <string>/Library/Application Support/pmfleet/secrets/rbac_token</string>
+        <key>PMFLEET_HMAC_SECRET_FILE</key>
+        <string>/Library/Application Support/pmfleet/secrets/hmac_secret</string>
+        -->
     </dict>
 
     <key>RunAtLoad</key>
     <true/>
 
     <key>KeepAlive</key>
-    <dict>
-        <key>SuccessfulExit</key>
-        <false/>
-    </dict>
+    <true/>
+
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <key>ProcessType</key>
+    <string>Background</string>
 
     <key>StandardOutPath</key>
-    <string>/tmp/pmfleet.stdout.log</string>
+    <string>/Library/Logs/pmfleet/pmfleet.stdout.log</string>
     <key>StandardErrorPath</key>
-    <string>/tmp/pmfleet.stderr.log</string>
+    <string>/Library/Logs/pmfleet/pmfleet.stderr.log</string>
 </dict>
 </plist>

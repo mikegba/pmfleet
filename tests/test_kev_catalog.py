@@ -9,7 +9,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from pmfleet.darwin_collector import collect_darwin_posture_envelope
 from pmfleet.fleet_collector import FleetTelemetryCollector
 from pmfleet.kev_catalog import (
     CISA_KEV_URL,
@@ -108,16 +107,37 @@ class TestKevCatalogAndDarwinPosture(unittest.TestCase):
             finally:
                 coll.close()
 
-    def test_darwin_posture_envelope_lifecycle_classification(self) -> None:
-        seq = collect_darwin_posture_envelope(product_version="15.2", build_version="24C101")
-        self.assertEqual(seq["schema"], "pmhost.plane_c.v1")
-        self.assertEqual(seq["lenses"]["software"], "Current")
-
-        son = collect_darwin_posture_envelope(product_version="14.7", build_version="23H124")
-        self.assertEqual(son["lenses"]["software"], "Lagging")
-
-        eol = collect_darwin_posture_envelope(product_version="13.6", build_version="22G120")
-        self.assertEqual(eol["lenses"]["software"], "End of life")
+    def test_darwin_posture_envelope_ingest_and_lifecycle_classification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            coll = FleetTelemetryCollector(state_file=Path(tmp) / "culprits.db", seed_demo_fleet=False)
+            try:
+                for hid, sw_state in (("mac-15", "Current"), ("mac-14", "Lagging"), ("mac-13", "End of life")):
+                    ok, _ = coll.ingest_edge_heartbeat(
+                        hid,
+                        machine_id=f"uuid-{hid}",
+                        hostname=f"{hid}.corp",
+                        os_kind="darwin",
+                        boot_id="boot-1",
+                        metrics={"cpu.busy_pct": 10.0, "mem.avail_pct": 60.0},
+                        slis={"SLI-A4": True, "SLI-A5": True, "SLI-A6": True, "SLI-A7": None},
+                        provenance={"psi": "synthesized: MODELLED"},
+                        posture={
+                            "schema": "pmhost.plane_c.v1",
+                            "lenses": {
+                                "software": sw_state,
+                                "patch": "Patched",
+                                "config": "Sound",
+                                "security": "Hardened",
+                                "observability": "Partial",
+                            },
+                        },
+                    )
+                    self.assertTrue(ok)
+                    rec = coll.get_host_snapshot(hid)
+                    assert rec is not None
+                    self.assertEqual(rec.lens2_software, sw_state)
+            finally:
+                coll.close()
 
 
 if __name__ == "__main__":

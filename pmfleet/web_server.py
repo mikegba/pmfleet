@@ -428,11 +428,25 @@ def main() -> None:
         metavar="HOST",
         help="Additional Host header name allowed by the DNS-rebinding guard",
     )
-    parser.add_argument("--hmac-secret", default=None, help="Optional HMAC-SHA256 secret for edge ingest")
+    parser.add_argument(
+        "--hmac-secret",
+        default=os.environ.get("PMFLEET_HMAC_SECRET"),
+        help="Optional HMAC-SHA256 secret for edge ingest (or set PMFLEET_HMAC_SECRET)",
+    )
+    parser.add_argument(
+        "--hmac-secret-file",
+        default=os.environ.get("PMFLEET_HMAC_SECRET_FILE"),
+        help="Path to mode <= 0600 file containing HMAC-SHA256 secret (preferred over plaintext env/plist)",
+    )
     parser.add_argument(
         "--rbac-token",
         default=os.environ.get("PMFLEET_RBAC_TOKEN"),
         help="Optional RBAC token required to view host-level KEV CVE & security control details (F-BL-POSTURE-5)",
+    )
+    parser.add_argument(
+        "--rbac-token-file",
+        default=os.environ.get("PMFLEET_RBAC_TOKEN_FILE"),
+        help="Path to mode <= 0600 file containing RBAC elevation token (preferred over plaintext env/plist)",
     )
     parser.add_argument(
         "--upstream-url",
@@ -518,6 +532,23 @@ def main() -> None:
         help="Disable synthetic 48-host demo fleet (also auto-disabled whenever --pmcd-targets or --pmcd-inventory is supplied)",
     )
     args = parser.parse_args()
+
+    def _read_secret_file(path_str: Optional[str]) -> Optional[str]:
+        if not path_str:
+            return None
+        from .edge_bridge import check_private_key_permissions
+
+        p = Path(path_str)
+        check_private_key_permissions(p)
+        val = p.read_text(encoding="utf-8").strip()
+        if not val:
+            raise ValueError(f"Secret file is empty: {p}")
+        return val
+
+    if args.hmac_secret_file:
+        args.hmac_secret = _read_secret_file(args.hmac_secret_file)
+    if args.rbac_token_file:
+        args.rbac_token = _read_secret_file(args.rbac_token_file)
 
     archive_root = Path(args.allow_archive_dir) if args.allow_archive_dir else None
     pmcd_specs = []
