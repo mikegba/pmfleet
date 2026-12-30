@@ -14,10 +14,10 @@ It operates a cardinality-bounded two-plane telemetry architecture: **Plane A** 
 
 ## Subdirectories & System Boundaries
 
-- [`./pmfleet/README.md`](./pmfleet/README.md) — Core Tri-OS fleet telemetry engine, streaming `TDigest` and `CohortBitmapIndex` sketches, expected-host `FleetRegistry` and Six-Lens holistic health evaluator, Plane B `CulpritStore`, centralized CISA KEV catalog sync (`[pmfleet/kev_catalog.py:sync_cisa_kev_catalog]`), single-pass G-test, directional TCP, and cross-layer ESXi/Kubernetes attribution engine, macOS Mach/`sysctl` collector & Plane C posture (`[pmfleet/darwin_collector.py:collect_darwin_posture_envelope]`), SSRF/HMAC/replay-cache/TLS 1.2+/mTLS edge bridge (`[pmfleet/edge_bridge.py:build_server_ssl_context]`), OpenMetrics Stream A exporter, and three-route 4K HTTP/HTTPS server (`/`, `/slo`, and `/posture`).
+- [`./pmfleet/README.md`](./pmfleet/README.md) — Core Tri-OS fleet telemetry engine, streaming `TDigest` and `CohortBitmapIndex` sketches, expected-host `FleetRegistry` and Six-Lens holistic health evaluator, Plane B `CulpritStore`, centralized CISA KEV catalog sync (`[pmfleet/kev_catalog.py:sync_cisa_kev_catalog]`), single-pass G-test, directional TCP, and cross-layer ESXi/Kubernetes attribution engine, unified PCP `pmcd`/`pmproxy` fleet poller with macOS Darwin quirk mitigation and APFS container deduplication (`[pmfleet/pmcd_fleet_poller.py:PmcdFleetPoller]`, `[pmfleet/darwin_quirks.py:DarwinQuirkDetector]`, `[pmfleet/apfs_utils.py:deduplicate_apfs_mounts]`), SSRF/HMAC/replay-cache/TLS 1.2+/mTLS edge bridge (`[pmfleet/edge_bridge.py:build_server_ssl_context]`), OpenMetrics Stream A exporter, and three-route 4K HTTP/HTTPS server (`/`, `/slo`, and `/posture`).
 - [`./grafana/README.md`](./grafana/README.md) — Dashboards-as-Code generator, static 24-column/F1–F10 CI linter, and VictoriaMetrics/Prometheus recording and multi-window alert rule generator for the 4K 16:9 Fleet Cockpit.
 - [`./deploy/README.md`](./deploy/README.md) — OS service manifests for running `pmfleet` as a managed daemon on Windows (`deploy/windows/Register-PmfleetTask.ps1`), Linux (`deploy/linux/pmfleet.service`), and macOS (`deploy/macos/com.pmfleet.agent.plist`).
-- [`./packaging/README.md`](./packaging/README.md) — Reproducible Windows portable/MSI (`Build-PortableBundle.ps1`, `pmfleet.wxs`) and Linux `.deb`/`.rpm` (`build_deb.sh`, `pmfleet.spec`) package builders for `v0.3.0`.
+- [`./packaging/README.md`](./packaging/README.md) — Reproducible Windows portable/MSI (`Build-PortableBundle.ps1`, `pmfleet.wxs`), Linux `.deb`/`.rpm` (`build_deb.sh`, `pmfleet.spec`), and macOS Homebrew (`Formula/pmfleet.rb`) / `.pkg` (`packaging/macos/build-pkg.sh`) package builders for `v0.4.0`.
 
 ---
 
@@ -38,7 +38,7 @@ It operates a cardinality-bounded two-plane telemetry architecture: **Plane A** 
    - **Plane A (`<=32` series/host):** Continuous low-cardinality SLIs, `uint64` 64-minute bitmaps, `t-digest` quantile sketches, and aggregate Six-Lens exposure gauges (`pmfleet_exposure_hosts`).
    - **Plane B (Conditional Top-K Culprits & On-Demand Edge Pull):** Emits Top-5 process/service and TCP 5-tuple culprits only on degraded minutes (persisted to SQLite WAL by default via `[pmfleet/culprit_store.py:default_culprit_db_path]`), folds live local `pmhost` (`:8765`) edge telemetry via `[pmfleet/fleet_collector.py:FleetTelemetryCollector.poll_local_pmhost_edge]`, and supports SSRF-guarded live edge pulls (`/api/fleet/host/<id>/live`).
    - **Plane C (Low-Frequency Posture & Currency Envelope, `<=2 KB/host`):** Ingests Six-Lens posture heartbeats (`software_currency`, `patch_currency`, `config_posture`, `security_posture`, `observability_posture`) validated against `[pmfleet/registry.py:VALID_LENS_STATES]` and indexed into multi-tag Roaring bitmaps (`[pmfleet/sketches.py:CohortBitmapIndex.set_dynamic_tags]`).
-   - **Native macOS (`pmfleet/darwin_collector.py`):** Zero-dependency `ctypes` bindings for Mach `host_statistics64(HOST_VM_INFO64)`, XNU VM Compressor, 64-bit `sysctlbyname` (`hw.memsize`, `kern.memorystatus_vm_pressure_level`), APFS-deduplicated `os.statvfs`, and synthetic PSI proxy calculation.
+   - **macOS (`darwin`) PCP Parity (`pmfleet/pmcd_fleet_poller.py` + `pmfleet/apfs_utils.py` + `pmfleet/darwin_quirks.py`):** Polls macOS hosts via `pmcd`/`pmproxy` PMAPI (Bearer/mTLS, sleeping-laptop exponential backoff `10s -> 30s -> 120s`, `in_flight` dedup, bounded LRU `pmproxy_url` pool, global Tier 2 culprit budget `<=16`, APFS container deduplication, and automatic Q1–Q6 quirk mitigation on stock PCP 7.1.x) or ingests outbound HTTPS `pmhost --headless` edge heartbeats. *(The legacy `darwin_collector.py` stub was retired in `v0.4.0`; see [`docs/designs/macos-full-support.md`](docs/designs/macos-full-support.md).)*
 
 4. **Holistic "Now and Future Risk" Health (Six Lenses, `F-BL-POSTURE-1..5`):**
    - Combines live **Lens 1 (Resource Impact: "What hurts now")** with the five leading **Exposure & Posture Lenses ("What hurts next")** from *"Host and Platform Health: Impact, not utilisation"*: **Lens 2 Software Currency** (`Current · Lagging · End of life`), **Lens 3 Patch & Security Currency** (`Patched · Exposed · Critically exposed` — *"a patch counts only when it is running"*, CISA KEV, ASD Essential Eight), **Lens 4 Configuration Posture** (`Sound · Fragile · Hazardous`), **Lens 5 Security & Defensiveness** (`Hardened · Baseline · Weak`), and **Lens 6 Observability Posture** (`Diagnosable · Partial · Blind`), composed via the 5-tier **Holistic Verdict Ladder** (`Unknown → Unhealthy → At risk → Watch → Healthy`).
@@ -60,12 +60,12 @@ It operates a cardinality-bounded two-plane telemetry architecture: **Plane A** 
 
 - **In-Memory & Persistent SQLite WAL State:** Importing `[pmfleet/web_server.py:_COLLECTOR]` or instantiating `[pmfleet/fleet_collector.py:FleetTelemetryCollector.__init__]` (`state_file: Optional[Path] = None` by default) seeds 48 tri-OS inventory hosts in memory and opens a persistent SQLite WAL database at `[pmfleet/culprit_store.py:default_culprit_db_path]` (falling back to in-memory LRU on `OSError`/`sqlite3.Error`) to store bounded Plane B culprit envelopes.
 - **Background Daemon Sampler, Local Edge Bridge & HTTP Listener:** Running `[pmfleet/web_server.py:main]` (`python -m pmfleet`) spawns the `pmfleet-sampler` daemon thread (`[pmfleet/fleet_collector.py:FleetTelemetryCollector.start_sampler]`), which polls any live local `pmhost` instance (`http://127.0.0.1:8765`) on each tick (guarded by `[pmfleet/edge_bridge.py:EdgeNodeCircuitBreaker]`) via `[pmfleet/fleet_collector.py:FleetTelemetryCollector.poll_local_pmhost_edge]` and binds `ResilientFleetHTTPServer` on `127.0.0.1:8775` (configurable via `--host` and `--port`).
-- **Platform Native Calls & Edge Network I/O:** On macOS (`sys.platform == "darwin"`), `[pmfleet/darwin_collector.py:DarwinHostTelemetryCollector.__init__]` loads `/usr/lib/libSystem.B.dylib` via `ctypes.CDLL` and queries Mach `host_statistics64`, `sysctlbyname`, and `os.statvfs`. Live single-host drawer inspection (`/api/fleet/host/<host_id>/live`) initiates outbound HTTP/HTTPS connections to registered `pmhost` edge endpoints via `[pmfleet/edge_bridge.py:fetch_edge_pmhost_safe]`.
+- **Edge Network & PMAPI I/O:** Polls configured `pmcd`/`pmproxy` targets via `[pmfleet/pmcd_fleet_poller.py:PmcdFleetPoller]` (using Bearer token / TLS / mTLS when configured) and initiates outbound HTTP/HTTPS connections to registered `pmhost` edge endpoints on live single-host drawer inspection (`/api/fleet/host/<host_id>/live`) via `[pmfleet/edge_bridge.py:fetch_edge_pmhost_safe]`.
 - **Artifact Generation:** Executing `[grafana/generate_fleet_dashboard.py:main]` and `[grafana/fleet_slo_rules.py:write_rules_yaml]` writes `grafana/pmfleet_tri_os_slo_and_blast_radius_dashboard.json` and `grafana/pmfleet_slo_recording_and_alert_rules.yml` to disk.
 
 ---
 
-## Quick Start (`v0.3.0`, Zero Runtime Dependencies)
+## Quick Start (`v0.4.0`, Zero Runtime Dependencies)
 
 `pmfleet` requires only **Python 3.12+** (standard library only for runtime; `pytest` and `playwright` optional for dev/E2E verification).
 
@@ -77,7 +77,7 @@ cd pmfleet
 python -m pip install --no-build-isolation --no-deps .
 ```
 
-Native Windows portable/MSI and Linux `.deb`/`.rpm` package builders live in [`packaging/README.md`](packaging/README.md).
+Native Windows portable/MSI, Linux `.deb`/`.rpm`, and macOS Homebrew (`Formula/pmfleet.rb`) / `.pkg` (`packaging/macos/build-pkg.sh`) package builders live in [`packaging/README.md`](packaging/README.md).
 
 ### 2. Launch the Three-Route `pmfleet` Server (`/`, `/slo`, and `/posture`)
 ```powershell

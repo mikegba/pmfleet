@@ -47,11 +47,31 @@ PMFLEET_RBAC_TOKEN=replace-with-strong-random-token
 
 Note: On POSIX systems, `pmfleet` enforces mode `<= 0600` on private key files (`chmod 600 server.key`).
 
-## 3. macOS (`launchd` User Agent)
+## 3. macOS (`launchd` Production Service)
+
+Provision a dedicated unprivileged `_pmfleet:_pmfleet` service user (never run `pmfleet` as `root`), install an isolated checkout into `/Library/Application Support/pmfleet/app`, store any HMAC/RBAC secrets in `0600` files owned by `_pmfleet`, and bootstrap `deploy/macos/com.pmfleet.agent.plist`:
 
 ```bash
-mkdir -p ~/Library/LaunchAgents
-cp deploy/macos/com.pmfleet.agent.plist ~/Library/LaunchAgents/com.pmfleet.agent.plist
-# Edit WorkingDirectory to point to your cloned pmfleet checkout
-launchctl load -w ~/Library/LaunchAgents/com.pmfleet.agent.plist
+# 1. Create dedicated unprivileged service user & hardened directories
+sudo dscl . -create /Groups/_pmfleet && sudo dscl . -create /Groups/_pmfleet PrimaryGroupID 433
+sudo dscl . -create /Users/_pmfleet && sudo dscl . -create /Users/_pmfleet UniqueID 433 \
+  && sudo dscl . -create /Users/_pmfleet PrimaryGroupID 433 \
+  && sudo dscl . -create /Users/_pmfleet UserShell /usr/bin/false
+sudo mkdir -p "/Library/Application Support/pmfleet/secrets" /Library/Logs/pmfleet
+sudo chown -h _pmfleet:_pmfleet "/Library/Application Support/pmfleet/secrets" /Library/Logs/pmfleet
+sudo chmod 0700 "/Library/Application Support/pmfleet/secrets"
+sudo chmod 0750 /Library/Logs/pmfleet
+
+# 2. Clone isolated checkout (as root) & install LaunchDaemon plist
+sudo git clone https://github.com/mikegba/pmfleet.git "/Library/Application Support/pmfleet/app"
+sudo cp "/Library/Application Support/pmfleet/app/deploy/macos/com.pmfleet.agent.plist" \
+  /Library/LaunchDaemons/com.pmfleet.agent.plist
+# On Intel Macs, change /opt/homebrew/bin/python3.12 -> /usr/local/bin/python3.12.
+# Store secrets in mode 0600 files referenced via PMFLEET_HMAC_SECRET_FILE / PMFLEET_RBAC_TOKEN_FILE
+# (never embed plaintext secrets in the 0644 plist).
+sudo chown root:wheel /Library/LaunchDaemons/com.pmfleet.agent.plist
+sudo chmod 0644 /Library/LaunchDaemons/com.pmfleet.agent.plist
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.pmfleet.agent.plist
 ```
+
+Or install via Homebrew (`brew install --HEAD ./Formula/pmfleet.rb && brew services start pmfleet`) or build a `.pkg` via `bash packaging/macos/build-pkg.sh 0.4.0`.

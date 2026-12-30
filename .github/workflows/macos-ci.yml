@@ -1,0 +1,60 @@
+name: pmfleet macOS Apple Silicon CI
+
+on:
+  pull_request:
+    paths:
+      - "pmfleet/**"
+      - "deploy/macos/**"
+      - "Formula/**"
+      - "packaging/macos/**"
+      - "grafana/**"
+      - "tests/test_darwin_*.py"
+      - "tests/test_apfs_utils.py"
+      - ".github/workflows/macos-ci.yml"
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+jobs:
+  macos-arm64-verify:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify pmfleet imports cleanly & Grafana zero-drift
+        run: |
+          python3 -c "import pmfleet; print(pmfleet.__version__)"
+          python3 grafana/generate_fleet_dashboard.py
+          python3 grafana/fleet_slo_rules.py
+          git diff --exit-code -- grafana/
+
+      - name: Run full unit test suite on macOS ARM64
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Validate launchd plist, Homebrew formula & macOS pkg script syntax
+        run: |
+          plutil -lint deploy/macos/com.pmfleet.agent.plist
+          ruby -c Formula/pmfleet.rb
+          bash -n packaging/macos/build-pkg.sh
+          bash packaging/macos/build-pkg.sh 0.4.0
+
+      - name: Live pmfleet HTTP smoke check on macOS ARM64
+        run: |
+          python3 -m pmfleet.web_server --host 127.0.0.1 --port 18775 --no-seed &
+          PID=$!
+          trap "kill ${PID} 2>/dev/null || true" EXIT
+          for _ in $(seq 1 15); do
+            if curl -fsS --max-time 2 "http://127.0.0.1:18775/api/fleet/summary" >/dev/null 2>&1; then
+              echo "LIVE PMFLEET MACOS SMOKE PASS"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "ERROR: pmfleet failed to respond on :18775" >&2
+          exit 1

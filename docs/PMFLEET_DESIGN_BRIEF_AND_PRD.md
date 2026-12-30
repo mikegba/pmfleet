@@ -2,13 +2,13 @@
 
 **Project Name:** `pmfleet`  
 **Target Scale:** `10` to `100,000+` Hosts (Single-Rack to Global Multi-Region Fleets)  
-**Target Platforms:** Windows (`pmda_windows` / `pmda_etw` / `windows_collector.py`), Linux (`pmdalinux` / `pmdasockets` / `linux_collector.py`), and macOS (`pmdadarwin` / `darwin_collector.py`)  
+**Target Platforms:** Windows (`pmda_windows` / `pmda_etw` / `windows_collector.py`), Linux (`pmdalinux` / `pmdasockets` / `linux_collector.py`), and macOS (`pmdadarwin` / `pmdadarwin_proc` / `darwin_sockets` via `pmcd_fleet_poller.py`)  
 **Companion Single-Host Cockpit:** [`pmhost`](file:///c:/Users/adm1xrw/Projects/External/pmhost)  
 **Contributing Personas:**
 1. **Ideas Generation & Fleet SLI/SLO Architect** — *Two-Tier Good-Minute Math, Tri-OS Semantic Normalization, Common-Factor Cohort Attribution, & Directional TCP Topology*
 2. **Human-Centered Design (HCD) & Cognitive Systems Engineer** — *`<10s` Cognitive Triage Loop, Questions-First Taxonomy, Dark-Host Accounting, & Fleet Anti-Deception Contracts (`F1–F10`)*
 3. **Principal UI/UX & 4K Visualization Architect** — *Dual Companion Web UIs (`/` & `/slo`), 24-Column 4K 16:9 Widescreen Layout, 4-Tier Percentile Ribbons (`P50/P95/P99/Max`), Fixed Y-Axes with `▲ OVERFLOW` Badges, & Zero-Context-Loss `pmhost` Drill-Down*
-4. **Principal Architecture & Scalability Expert** — *Two-Plane Cardinality-Bounded Telemetry, Streaming `t-digest` + Roaring Bitmap Rollup Engine, Zero-Dependency Python + `ctypes` Stack, & macOS (`darwin_collector.py` + `pmdadarwin`) Blueprint*
+4. **Principal Architecture & Scalability Expert** — *Two-Plane Cardinality-Bounded Telemetry, Streaming `t-digest` + Roaring Bitmap Rollup Engine, Zero-Dependency Python Stack, & macOS (`pmcd_fleet_poller.py` + `pmdadarwin` / `darwin_sockets`) Blueprint*
 
 ---
 
@@ -295,7 +295,9 @@ pmfleet/
 │   ├── sketches.py                 # Zero-dependency streaming TDigest, exact quantiles, CohortBitmapIndex & uint64 SLI bitmasks
 │   ├── registry.py                 # Expected inventory (N_expected), 6-state accounting, machine_id anti-spoofing & Six-Lens holistic_verdict
 │   ├── culprit_store.py            # Bounded SQLite WAL (default_culprit_db_path) + in-memory LRU ring for Plane B culprit envelopes
-│   ├── darwin_collector.py         # macOS Mach host_statistics64, 64-bit sysctlbyname, APFS os.statvfs & synthetic PSI proxy
+│   ├── apfs_utils.py               # APFS shared container deduplication & pseudo-mount filter (replaced legacy darwin_collector.py in v0.4.0)
+│   ├── darwin_quirks.py            # Runtime Q1-Q6 quirk detector & mitigator for stock macOS PCP 7.1.x targets
+│   ├── pmcd_fleet_poller.py        # Tri-OS pmcd/pmproxy fleet poller (Bearer/mTLS, sleeping-host backoff, LRU pool, Tier 2 budget)
 │   ├── web_server.py               # Hardened ResilientFleetHTTPServer (Host guard, CSP, RBAC KEV redaction, SSRF proxy, html.escape)
 │   └── ui/
 │       ├── index.html              # App 1 (/) 7-Module Fleet Pill Bar + Estate Exposure Strip + 3-Across Popover Flyouts
@@ -310,7 +312,8 @@ pmfleet/
 └── tests/
     ├── test_sketches_and_bitmaps.py
     ├── test_fleet_slo_and_attribution.py
-    ├── test_darwin_collector.py
+    ├── test_apfs_utils.py
+    ├── test_darwin_pmcd_poller.py
     ├── test_security_boundaries.py
     └── validate_fleet_ui.py        # Headless 4K Playwright E2E gate across /, /slo, and /posture
 ```
